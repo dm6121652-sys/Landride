@@ -45,12 +45,44 @@ Deno.serve(async request => {
     return jsonResponse({ error: 'Invalid Paystack signature' }, 401)
   }
 
-  let event: { event?: unknown; data?: { reference?: unknown } }
+  let event: { event?: unknown; data?: { reference?: unknown; reason?: unknown } }
   try {
     event = JSON.parse(rawBody)
   } catch {
     return jsonResponse({ error: 'Invalid webhook body' }, 400)
   }
+
+  if (event.event === 'transfer.success' || event.event === 'transfer.failed' || event.event === 'transfer.reversed') {
+    const reference = event.data?.reference
+    if (typeof reference !== 'string'
+      || !/^landride-(?:driver-)?withdrawal-[0-9a-f-]{36}$/i.test(reference)) {
+      return jsonResponse({ received: true })
+    }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey)
+    const table = reference.startsWith('landride-driver-withdrawal-')
+      ? 'driver_earnings_withdrawals'
+      : 'service_fee_withdrawals'
+    const status = event.event === 'transfer.success'
+      ? 'success'
+      : event.event === 'transfer.failed' ? 'failed' : 'reversed'
+    const reason = event.event === 'transfer.failed' && typeof event.data?.reason === 'string'
+      ? event.data.reason
+      : null
+    let update = admin.from(table)
+      .update({ status, failure_reason: reason, updated_at: new Date().toISOString() })
+      .eq('reference', reference)
+    update = status === 'reversed'
+      ? update.neq('status', 'reversed')
+      : update.in('status', ['processing', 'otp_required'])
+    const { error } = await update
+    if (error) {
+      console.error('Could not update Paystack withdrawal from webhook:', error.message)
+      return jsonResponse({ error: 'Could not update transfer status' }, 500)
+    }
+    return jsonResponse({ received: true })
+  }
+
   if (event.event !== 'charge.success') return jsonResponse({ received: true })
   if (typeof event.data?.reference !== 'string' || !/^landride-[0-9a-f-]{36}$/i.test(event.data.reference)) {
     return jsonResponse({ received: true })

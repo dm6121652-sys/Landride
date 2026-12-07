@@ -31,6 +31,10 @@ For an existing project, apply `202612070001_keep_active_driver_trips_available.
 
 For an existing project, apply `202612070002_deduplicate_available_trips_by_vehicle.sql` to return at most one bookable trip per shuttle and reuse the newest active trip. Apply `202612070003_configure_campus_boundary.sql` to set the campus bounds supplied for this project, then `202612070004_qualify_available_trip_columns.sql` to avoid output-column ambiguity in shuttle search.
 
+Apply `202612070005_wallet_service_fees_and_admin_withdrawals.sql` to charge the ₦50 service fee from a student's wallet when a driver accepts a ride. If the accepted ride is cancelled before pickup, the fee is refunded to the wallet. To preserve that refund, a fee becomes withdrawable after pickup, completion, or no-show. The admin dashboard then shows paginated ride history, collected/refunded fees, and available balance.
+
+Apply `202612070006_driver_wallet_earnings_and_withdrawals.sql` after that migration to charge the configured shuttle fare from the student's wallet when the driver accepts. The ₦50 service fee is separate. A pre-pickup cancellation refunds both; a no-show refunds the trip fare but keeps the service fee. Driver earnings become withdrawable after the ride is completed. Configure both shared and private fares in Admin → Drivers & shuttles before accepting bookings.
+
 ### Paystack wallet top-ups
 
 Apply the `202612060001_paystack_wallet_funding.sql` migration after the existing migrations. The Paystack secret key must only be stored as a Supabase Edge Function secret; never add it to `.env`, a `VITE_` variable, or mobile app configuration.
@@ -41,10 +45,13 @@ Apply the `202612060001_paystack_wallet_funding.sql` migration after the existin
    `supabase functions deploy initialize-payment --no-verify-jwt`
    `supabase functions deploy verify-payment --no-verify-jwt`
    `supabase functions deploy paystack-webhook --no-verify-jwt`
+   `supabase functions deploy admin-service-fee-payout --no-verify-jwt`
 3. In the Paystack dashboard, configure the separate webhook URL as `https://YOUR_PROJECT_REF.supabase.co/functions/v1/paystack-webhook`.
 4. Test wallet top-ups using Paystack test mode before switching to live credentials.
 
 The app initializes checkout from an authenticated Supabase Edge Function. Wallet credits are added only after the Edge Function verifies the transaction with Paystack; the signed webhook also handles payments when a student closes the checkout tab before returning. Do not restore or call the removed `fund_wallet` demo RPC.
+
+The admin can withdraw available service fees using Paystack Transfers, and drivers can withdraw completed-ride earnings from the driver app (minimum ₦500). Both flows verify the selected Nigerian bank account through Paystack; Landride stores only the recipient name, bank, and last four account digits. Enable transfers on the Paystack account and keep sufficient funds in its transfer balance before using payouts. Transfer OTPs, when required by Paystack, are entered in the relevant app screen. The webhook records transfer success, failure, and reversal statuses for both.
 
 ## Android driver pilot
 

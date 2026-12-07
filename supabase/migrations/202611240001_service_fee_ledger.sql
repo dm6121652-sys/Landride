@@ -1,5 +1,5 @@
--- Landride's platform fee ledger. Insert only after a ride payment is verified
--- by the payment provider webhook; never create fee rows from a client app.
+-- Landride's platform fee ledger. Fees are written by trusted database functions,
+-- never directly by client apps.
 create table if not exists public.service_fee_ledger (
   id uuid primary key default gen_random_uuid(),
   booking_id uuid not null unique references public.bookings(id) on delete restrict,
@@ -24,4 +24,4 @@ create policy "Admins read service fee ledger" on public.service_fee_ledger
 -- No client insert/update/delete policies are intentionally provided. A trusted
 -- Edge Function using the service role should insert after verifying payment.
 comment on table public.service_fee_ledger is
-  'Verified Landride ₦50 fee per paid booking. Write only from trusted payment webhook.';
+  'Landride ₦50 ride service fee. Write only from trusted server-side functions.';
