@@ -28,7 +28,8 @@ export default function WalletPanel({ session }: { session: Session }) {
   const [fundAmount, setFundAmount] = useState('')
   const [fundBusy, setFundBusy] = useState(false)
   const [fundError, setFundError] = useState('')
-  const [fundSuccess, setFundSuccess] = useState('')
+  const [paymentMessage, setPaymentMessage] = useState('')
+  const [paymentError, setPaymentError] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const fetchBalance = useCallback(async () => {
@@ -75,11 +76,45 @@ export default function WalletPanel({ session }: { session: Session }) {
     return () => { void client.removeChannel(channel) }
   }, [fetchBalance, fetchTransactions, session.user.id])
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const reference = params.get('reference') || params.get('trxref')
+    if (!reference) return
+
+    params.delete('reference')
+    params.delete('trxref')
+    params.delete('status')
+    const query = params.toString()
+    window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+
+    let active = true
+    void (async () => {
+      if (!supabase) {
+        setPaymentError(true)
+        setPaymentMessage('Could not verify the payment because Landride is not connected.')
+        return
+      }
+
+      const { error } = await supabase.functions.invoke('verify-payment', { body: { reference } })
+      if (!active) return
+      if (error) {
+        setPaymentError(true)
+        setPaymentMessage(`Payment was not verified: ${error.message}`)
+        return
+      }
+
+      setPaymentError(false)
+      setPaymentMessage('Payment verified. Your wallet has been credited.')
+      await Promise.all([fetchBalance(), fetchTransactions()])
+    })()
+
+    return () => { active = false }
+  }, [fetchBalance, fetchTransactions])
+
   function openFund() {
     setFundOpen(true)
     setFundAmount('')
     setFundError('')
-    setFundSuccess('')
     setTimeout(() => inputRef.current?.focus(), 80)
   }
 
@@ -89,8 +124,8 @@ export default function WalletPanel({ session }: { session: Session }) {
   }
 
   async function submitFund() {
-    const parsed = parseFloat(fundAmount.replace(/,/g, ''))
-    if (!fundAmount || isNaN(parsed) || parsed < 100) {
+    const parsed = Number(fundAmount.replace(/,/g, ''))
+    if (!fundAmount || !Number.isInteger(parsed) || parsed < 100) {
       setFundError('Enter a valid amount (minimum ₦100)')
       return
     }
@@ -103,24 +138,29 @@ export default function WalletPanel({ session }: { session: Session }) {
     setFundBusy(true)
     setFundError('')
 
-    /* In a real app this would hit a Paystack/Flutterwave endpoint.
-       For now we directly credit the wallet via an RPC that also inserts a transaction row. */
-    const { error } = await supabase.rpc('fund_wallet', {
-      p_student_id: session.user.id,
-      p_amount: Math.round(parsed * 100) / 100,
-      p_reference: `manual-${Date.now()}`,
-    })
-
-    setFundBusy(false)
+    const { data, error } = await supabase.functions.invoke('initialize-payment', { body: { amount: parsed } })
     if (error) {
+      setFundBusy(false)
       setFundError(error.message)
-    } else {
-      setFundSuccess(`₦${Number(parsed).toLocaleString()} added to your wallet!`)
-      setFundAmount('')
-      await fetchBalance()
-      await fetchTransactions()
-      setTimeout(() => { setFundOpen(false); setFundSuccess('') }, 2200)
+      return
     }
+
+    const authorizationUrl = (data as { authorization_url?: unknown } | null)?.authorization_url
+    let checkoutUrl: URL | null = null
+    if (typeof authorizationUrl === 'string') {
+      try {
+        checkoutUrl = new URL(authorizationUrl)
+      } catch {
+        checkoutUrl = null
+      }
+    }
+    if (!checkoutUrl || checkoutUrl.protocol !== 'https:' || checkoutUrl.hostname !== 'checkout.paystack.com') {
+      setFundBusy(false)
+      setFundError('Paystack did not return a valid checkout link. Please try again.')
+      return
+    }
+
+    window.location.assign(checkoutUrl.href)
   }
 
   const creditTotal = transactions.filter(t => t.type === 'credit').reduce((s, t) => s + t.amount, 0)
@@ -138,6 +178,7 @@ export default function WalletPanel({ session }: { session: Session }) {
               ? <span className="wallet-balance-skeleton" />
               : <strong className="wallet-balance">{naira(balance ?? 0)}</strong>}
           </div>
+          {paymentMessage && <div className={paymentError ? 'dashboard-error' : 'auth-success'} role={paymentError ? 'alert' : 'status'}>{paymentMessage}</div>}
           <p className="wallet-sub">Available for campus rides</p>
         </div>
         <div className="wallet-hero-actions">
@@ -229,7 +270,7 @@ export default function WalletPanel({ session }: { session: Session }) {
             </div>
 
             <p className="wallet-modal-desc">
-              Choose an amount or enter a custom value. Funds are added instantly to your Landride wallet.
+              Choose an amount or enter a custom value. Your wallet is credited after Paystack confirms payment.
             </p>
 
             {/* Quick amounts */}
@@ -265,11 +306,10 @@ export default function WalletPanel({ session }: { session: Session }) {
             </div>
 
             {fundError && <div className="dashboard-error" role="alert">{fundError}</div>}
-            {fundSuccess && <div className="auth-success" role="status">{fundSuccess}</div>}
 
             <div className="wallet-modal-notice">
               <CreditCard size={13} />
-              <span>Payment gateway integration coming soon. For now, funds are added directly for testing.</span>
+              <span>You will complete payment securely on Paystack.</span>
             </div>
 
             <button

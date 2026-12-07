@@ -22,7 +22,10 @@ const niceTime = (value: string | null) => value ? new Date(value).toLocaleStrin
 const naira = (value: number | null) => value == null ? 'Fare set by driver' : `₦${Number(value).toLocaleString()}`
 
 export default function StudentApp({ displayName, matricNumber, darkMode, onToggleTheme, session }: { displayName: string; matricNumber: string; darkMode: boolean; onToggleTheme: () => void; session: Session }) {
-  const [active, setActive] = useState<'Overview' | 'My rides' | 'Ride history' | 'Wallet'>('Overview')
+  const [active, setActive] = useState<'Overview' | 'My rides' | 'Ride history' | 'Wallet'>(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.has('reference') || params.has('trxref') ? 'Wallet' : 'Overview'
+  })
   const [notice, setNotice] = useState('')
   const [bookings, setBookings] = useState<Booking[]>([])
   const [ridesLoading, setRidesLoading] = useState(true)
@@ -94,25 +97,35 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
         const cutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString()
         const { data: locations, error: locationError } = await supabase.from('driver_locations')
           .select('driver_id').eq('online', true).gte('updated_at', cutoff)
-        if (locationError || !locations?.length) {
+        if (locationError) {
+          setSearchHint(`Couldn't check live driver locations: ${locationError.message}`)
+        } else if (!locations?.length) {
           setSearchHint('No driver has sent a fresh location recently. Ask the driver to open Landride Driver, go offline, then go online again.')
         } else {
           const driverIds = locations.map(location => location.driver_id)
           const { data: vehicles, error: vehicleError } = await supabase.from('vehicles')
             .select('id').eq('enabled', true).in('driver_id', driverIds)
-          if (vehicleError || !vehicles?.length) {
+          if (vehicleError) {
+            setSearchHint(`Couldn't check the live driver shuttles: ${vehicleError.message}`)
+          } else if (!vehicles?.length) {
             setSearchHint('A driver is live, but no enabled shuttle is assigned to that driver. Ask the Landride owner to check the vehicle assignment.')
           } else {
             const vehicleIds = vehicles.map(vehicle => vehicle.id)
             const { data: trips, error: tripError } = await supabase.from('trips')
               .select('id,status,departs_at').in('vehicle_id', vehicleIds).in('status', ['scheduled', 'active'])
-            const now = Date.now()
-            const openTrips = (trips ?? []).filter(trip => !trip.departs_at || new Date(trip.departs_at).getTime() >= now)
-            setSearchHint(tripError || !openTrips.length
-              ? 'The driver is live, but their app has not opened a current shuttle trip. Update the driver app, then switch offline and online again.'
-              : sharing
-                ? 'A trip is open, but it has no seats left for this request. Try fewer seats or ask the driver to check current bookings.'
-                : 'A trip is open, but it is not empty for a private ride. Turn on sharing or ask the driver to check current bookings.')
+            if (tripError) {
+              setSearchHint(`Couldn't check the driver's current shuttle trip: ${tripError.message}`)
+            } else {
+              const now = Date.now()
+              const openTrips = (trips ?? []).filter(trip =>
+                trip.status === 'active' || !trip.departs_at || new Date(trip.departs_at).getTime() >= now,
+              )
+              setSearchHint(!openTrips.length
+                ? 'The driver is live, but has no current shuttle trip. Switch the driver app offline, then online again.'
+                : sharing
+                  ? 'A trip is open, but it has no seats left for this request. Try fewer seats or ask the driver to check current bookings.'
+                  : 'A trip is open, but it is not empty for a private ride. Turn on sharing or ask the driver to check current bookings.')
+            }
           }
         }
       }
