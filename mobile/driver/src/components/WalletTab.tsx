@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Bank, DriverEarning, DriverEarningsSummary, DriverWithdrawal } from '../types'
+import { DriverEarning, DriverEarningsSummary, DriverPayoutAccount, DriverWithdrawal } from '../types'
 import { supabase } from '../supabase'
 
 type WalletTabProps = {
   summary: DriverEarningsSummary | null
+  payoutAccount: DriverPayoutAccount | null
   earnings: DriverEarning[]
   withdrawals: DriverWithdrawal[]
   loading: boolean
   error: string
   onRefresh: () => Promise<void>
+  onOpenProfile: () => void
 }
 
 const formatNaira = (amount: number) => `₦${Number(amount).toLocaleString('en-NG')}`
@@ -26,79 +28,21 @@ async function functionErrorMessage(error: { message: string; context?: unknown 
   return error.message
 }
 
-export function WalletTab({ summary, earnings, withdrawals, loading, error, onRefresh }: WalletTabProps) {
-  const [banks, setBanks] = useState<Bank[]>([])
-  const [bankSearch, setBankSearch] = useState('')
-  const [bankCode, setBankCode] = useState('')
-  const [accountNumber, setAccountNumber] = useState('')
-  const [accountName, setAccountName] = useState('')
+export function WalletTab({ summary, payoutAccount, earnings, withdrawals, loading, error, onRefresh, onOpenProfile }: WalletTabProps) {
   const [amountInput, setAmountInput] = useState('')
   const [otp, setOtp] = useState('')
   const [pendingReference, setPendingReference] = useState('')
   const [checkingReference, setCheckingReference] = useState('')
   const [showForm, setShowForm] = useState(false)
-  const [showBankOptions, setShowBankOptions] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null)
 
   const availableBalance = summary?.available ?? 0
-  const selectedBank = banks.find(bank => bank.code === bankCode)
-  const bankMatches = useMemo(() => {
-    const query = bankSearch.trim().toLowerCase()
-    if (!query) return banks.slice(0, 8)
-    return banks.filter(bank => bank.name.toLowerCase().includes(query)).slice(0, 8)
-  }, [bankSearch, banks])
-
-  useEffect(() => {
-    let active = true
-    void supabase.functions.invoke('admin-service-fee-payout', {
-      body: { action: 'banks', accountType: 'driver' },
-    }).then(async ({ data, error }) => {
-      if (!active) return
-      if (error) {
-        setFeedback({ text: await functionErrorMessage(error), isError: true })
-        return
-      }
-      const result = data as { banks?: Bank[] } | null
-      setBanks(result?.banks ?? [])
-      if (!result?.banks?.length) {
-        setFeedback({ text: 'Paystack returned no Nigerian banks. Check the transfer configuration.', isError: true })
-      }
-    })
-    return () => { active = false }
-  }, [])
-
-  async function resolveAccount() {
-    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
-      setFeedback({ text: 'Choose a bank and enter a 10-digit account number.', isError: true })
-      return
-    }
-    setBusy(true)
-    setFeedback(null)
-    const { data, error } = await supabase.functions.invoke('admin-service-fee-payout', {
-      body: { action: 'resolve', accountType: 'driver', bankCode, accountNumber },
-    })
-    setBusy(false)
-    if (error) {
-      setAccountName('')
-      setFeedback({ text: await functionErrorMessage(error), isError: true })
-      return
-    }
-    const result = data as { accountName?: string } | null
-    if (!result?.accountName) {
-      setAccountName('')
-      setFeedback({ text: 'Paystack could not verify that bank account.', isError: true })
-      return
-    }
-    setAccountName(result.accountName)
-    setFeedback({ text: 'Account verified. Confirm the recipient name before withdrawing.', isError: false })
-  }
-
   async function submitWithdrawal(amount: number) {
     setBusy(true)
     setFeedback(null)
     const { data, error } = await supabase.functions.invoke('admin-service-fee-payout', {
-      body: { action: 'withdraw', accountType: 'driver', amount, bankCode, accountNumber },
+      body: { action: 'withdraw', accountType: 'driver', amount },
     })
     setBusy(false)
     if (error) {
@@ -110,10 +54,6 @@ export function WalletTab({ summary, earnings, withdrawals, loading, error, onRe
     if (result?.status === 'otp_required' && result.reference) {
       setPendingReference(result.reference)
     } else {
-      setAccountNumber('')
-      setAccountName('')
-      setBankCode('')
-      setBankSearch('')
       setAmountInput('')
     }
     setFeedback({ text: result?.message ?? 'Withdrawal submitted.', isError: false })
@@ -122,22 +62,22 @@ export function WalletTab({ summary, earnings, withdrawals, loading, error, onRe
 
   function confirmWithdrawal() {
     const amount = Number(amountInput)
-    if (!Number.isSafeInteger(amount) || amount < 500) {
-      setFeedback({ text: 'Enter a whole-naira amount of at least ₦500.', isError: true })
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(amount * 100)) {
+      setFeedback({ text: 'Enter a positive whole-naira amount.', isError: true })
       return
     }
     if (amount > availableBalance) {
       setFeedback({ text: 'That amount is more than your available earnings.', isError: true })
       return
     }
-    if (!bankCode || !/^\d{10}$/.test(accountNumber) || !accountName) {
-      setFeedback({ text: 'Verify the destination bank account before withdrawing.', isError: true })
+    if (!payoutAccount) {
+      setFeedback({ text: 'Add and verify your payout account in Profile before withdrawing.', isError: true })
       return
     }
 
     Alert.alert(
       'Confirm withdrawal',
-      `Withdraw ${formatNaira(amount)} to ${accountName} (${selectedBank?.name ?? bankSearch}, ending ${accountNumber.slice(-4)})?`,
+      `Withdraw ${formatNaira(amount)} to ${payoutAccount.recipient_name} (${payoutAccount.bank_name}, ending ${payoutAccount.account_last4})?`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Withdraw', onPress: () => { void submitWithdrawal(amount) } },
@@ -224,57 +164,22 @@ export function WalletTab({ summary, earnings, withdrawals, loading, error, onRe
 
       {showForm && (
         <View style={styles.withdrawCard}>
-          <Text style={styles.cardTitle}>Withdraw to your bank</Text>
-          <Text style={styles.cardSub}>Minimum withdrawal: ₦500. Your full account number is sent to Paystack for verification and is not stored by Landride.</Text>
-          <Text style={styles.inputLabel}>BANK</Text>
-          <TextInput
-            value={selectedBank?.name ?? bankSearch}
-            onChangeText={value => {
-              setBankSearch(value)
-              setBankCode('')
-              setAccountName('')
-              setShowBankOptions(true)
-            }}
-            onFocus={() => setShowBankOptions(true)}
-            placeholder="Search for your bank"
-            placeholderTextColor="#87938b"
-            style={styles.input}
-          />
-          {showBankOptions && bankMatches.length > 0 && (
-            <View style={styles.bankOptions}>
-              {bankMatches.map(bank => (
-                <Pressable key={bank.code} onPress={() => {
-                  setBankCode(bank.code)
-                  setBankSearch(bank.name)
-                  setAccountName('')
-                  setShowBankOptions(false)
-                }} style={styles.bankOption}>
-                  <Text style={styles.bankOptionText}>{bank.name}</Text>
-                </Pressable>
-              ))}
-            </View>
+          <Text style={styles.cardTitle}>Withdraw earnings</Text>
+          {payoutAccount ? (
+            <Text style={styles.cardSub}>
+              To {payoutAccount.bank_name} ···· {payoutAccount.account_last4} ({payoutAccount.recipient_name})
+            </Text>
+          ) : (
+            <Pressable onPress={onOpenProfile}>
+              <Text style={styles.profileLink}>Set up your payout account in Profile first.</Text>
+            </Pressable>
           )}
-          <Text style={styles.inputLabel}>ACCOUNT NUMBER</Text>
-          <TextInput
-            keyboardType="numeric"
-            maxLength={10}
-            value={accountNumber}
-            onChangeText={value => { setAccountNumber(value.replace(/\D/g, '')); setAccountName('') }}
-            placeholder="10-digit account number"
-            placeholderTextColor="#87938b"
-            style={styles.input}
-          />
-          <Pressable onPress={() => void resolveAccount()} disabled={busy || !bankCode || accountNumber.length !== 10} style={[styles.secondaryBtn, (busy || !bankCode || accountNumber.length !== 10) && styles.disabled]}>
-            {busy ? <ActivityIndicator color="#0b7540"/> : <Text style={styles.secondaryBtnText}>Verify bank account</Text>}
-          </Pressable>
-          {!!accountName && <Text style={styles.verifiedAccount}>Verified account: {accountName}</Text>}
           <Text style={styles.inputLabel}>AMOUNT (₦)</Text>
-          <TextInput keyboardType="numeric" value={amountInput} onChangeText={setAmountInput} placeholder="500" placeholderTextColor="#87938b" style={styles.input}/>
+          <TextInput keyboardType="numeric" value={amountInput} onChangeText={setAmountInput} placeholder="Enter amount" placeholderTextColor="#87938b" style={styles.input}/>
           <View style={styles.quickRow}>
-            {[500, 1000, 2500].map(amount => <Pressable key={amount} onPress={() => setAmountInput(String(amount))} style={styles.quickChip}><Text style={styles.quickChipText}>{formatNaira(amount)}</Text></Pressable>)}
             <Pressable onPress={() => setAmountInput(String(Math.floor(availableBalance)))} style={styles.quickChip}><Text style={styles.quickChipText}>Max</Text></Pressable>
           </View>
-          <Pressable onPress={confirmWithdrawal} disabled={busy || !accountName || !amountInput} style={[styles.primaryBtn, (busy || !accountName || !amountInput) && styles.disabled]}>
+          <Pressable onPress={confirmWithdrawal} disabled={busy || !payoutAccount || !amountInput} style={[styles.primaryBtn, (busy || !payoutAccount || !amountInput) && styles.disabled]}>
             {busy ? <ActivityIndicator color="#fff"/> : <Text style={styles.primaryBtnText}>Confirm withdrawal</Text>}
           </Pressable>
         </View>
@@ -375,10 +280,7 @@ const styles = StyleSheet.create({
   cardSub: { fontSize: 12, lineHeight: 18, color: '#69776e', marginTop: 4 },
   inputLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1, color: '#637267', marginTop: 14, marginBottom: 6 },
   input: { height: 46, borderWidth: 1, borderColor: '#dfe8e2', borderRadius: 11, paddingHorizontal: 13, color: '#182a20', fontSize: 14, fontWeight: '600', backgroundColor: '#fbfdfb' },
-  bankOptions: { marginTop: 4, borderWidth: 1, borderColor: '#dfe8e2', borderRadius: 10, overflow: 'hidden' },
-  bankOption: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
-  bankOptionText: { color: '#203629', fontSize: 12 },
-  verifiedAccount: { marginTop: 9, padding: 10, borderRadius: 9, color: '#326449', backgroundColor: '#eaf5ed', fontSize: 12, fontWeight: '600' },
+  profileLink: { fontSize: 12, color: '#0b7540', fontWeight: '700', marginTop: 6 },
   quickRow: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
   quickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9, backgroundColor: '#edf5ef', borderWidth: 1, borderColor: '#d6e5da' },
   quickChipText: { fontSize: 11, fontWeight: '800', color: '#0b7540' },

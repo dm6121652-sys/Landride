@@ -53,6 +53,13 @@ export type DriverWithdrawal = {
   created_at: string
 }
 
+export type DriverPayoutAccount = {
+  recipient_name: string
+  bank_name: string
+  account_last4: string
+  updated_at: string
+}
+
 export type Bank = {
   name: string
   code: string

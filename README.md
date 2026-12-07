@@ -35,6 +35,8 @@ Apply `202612070005_wallet_service_fees_and_admin_withdrawals.sql` to charge the
 
 Apply `202612070006_driver_wallet_earnings_and_withdrawals.sql` after that migration to charge the configured shuttle fare from the student's wallet when the driver accepts. The ₦50 service fee is separate. A pre-pickup cancellation refunds both; a no-show refunds the trip fare but keeps the service fee. Driver earnings become withdrawable after the ride is completed. Configure both shared and private fares in Admin → Drivers & shuttles before accepting bookings.
 
+Apply `202612070007_driver_payout_accounts_and_flexible_withdrawals.sql` after migration 006. Drivers save or update their verified bank account in Profile; withdrawals then require only an amount. There is no fixed withdrawal minimum or maximum, but the amount must be positive, whole naira, and within available completed-ride earnings.
+
 ### Paystack wallet top-ups
 
 Apply the `202612060001_paystack_wallet_funding.sql` migration after the existing migrations. The Paystack secret key must only be stored as a Supabase Edge Function secret; never add it to `.env`, a `VITE_` variable, or mobile app configuration.
@@ -51,7 +53,7 @@ Apply the `202612060001_paystack_wallet_funding.sql` migration after the existin
 
 The app initializes checkout from an authenticated Supabase Edge Function. Wallet credits are added only after the Edge Function verifies the transaction with Paystack; the signed webhook also handles payments when a student closes the checkout tab before returning. Do not restore or call the removed `fund_wallet` demo RPC.
 
-The admin can withdraw available service fees using Paystack Transfers, and drivers can withdraw completed-ride earnings from the driver app (minimum ₦500). Both flows verify the selected Nigerian bank account through Paystack; Landride stores only the recipient name, bank, and last four account digits. Enable transfers on the Paystack account and keep sufficient funds in its transfer balance before using payouts. Transfer OTPs, when required by Paystack, are entered in the relevant app screen. The webhook records transfer success, failure, and reversal statuses for both.
+The admin can withdraw available service fees using Paystack Transfers, and drivers can withdraw completed-ride earnings from the driver app. Both flows verify Nigerian bank accounts through Paystack; for drivers, Landride stores only the Paystack recipient details and last four account digits, never the full account number. Enable transfers on the Paystack account and keep sufficient funds in its transfer balance before using payouts. Transfer OTPs, when required by Paystack, are entered in the relevant app screen. The webhook records transfer success, failure, and reversal statuses for both.
 
 ## Android driver pilot
 

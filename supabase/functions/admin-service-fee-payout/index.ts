@@ -97,7 +97,10 @@ Deno.serve(async request => {
     return jsonResponse({ banks })
   }
 
-  if (action === 'resolve' || action === 'withdraw') {
+  if (action === 'resolve' || action === 'save_account') {
+    if (action === 'save_account' && accountType !== 'driver') {
+      return jsonResponse({ error: 'Only drivers can save a driver payout account' }, 403)
+    }
     const accountNumber = body.accountNumber
     const bankCode = body.bankCode
     if (typeof accountNumber !== 'string' || !/^\d{10}$/.test(accountNumber)
@@ -116,12 +119,6 @@ Deno.serve(async request => {
     }
     if (action === 'resolve') {
       return jsonResponse({ accountName: resolved.account_name })
-    }
-
-    const amount = body.amount
-    const minimumAmount = accountType === 'driver' ? 500 : 100
-    if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < minimumAmount || amount > 10000000) {
-      return jsonResponse({ error: `Withdrawal must be a whole naira amount of at least ₦${minimumAmount}` }, 400)
     }
 
     const { response: recipientResponse, payload: recipientPayload } = await paystackRequest(
@@ -143,22 +140,117 @@ Deno.serve(async request => {
       return jsonResponse({ error: recipientPayload?.message ?? 'Paystack could not create a transfer recipient' }, 502)
     }
 
+    const recipientDetails = isRecord(recipient.details) ? recipient.details : null
+    const bankName = typeof recipientDetails?.bank_name === 'string' ? recipientDetails.bank_name : bankCode
+    const { data: savedAccount, error: saveError } = await admin
+      .from('driver_payout_accounts')
+      .upsert({
+        driver_id: userResult.user.id,
+        recipient_code: recipient.recipient_code,
+        recipient_name: resolved.account_name,
+        bank_code: bankCode,
+        bank_name: bankName,
+        account_last4: accountNumber.slice(-4),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'driver_id' })
+      .select('recipient_name,bank_name,account_last4,updated_at')
+      .single()
+    if (saveError || !savedAccount) {
+      console.error('Could not save driver payout account:', saveError?.message)
+      return jsonResponse({ error: 'The account was verified, but could not be saved. Try again.' }, 500)
+    }
+    return jsonResponse({ payoutAccount: savedAccount })
+  }
+
+  if (action === 'withdraw') {
+    const amount = body.amount
+    if (typeof amount !== 'number' || !Number.isSafeInteger(amount)
+      || (accountType === 'driver' && (amount <= 0 || !Number.isSafeInteger(amount * 100)))
+      || (accountType === 'admin' && (amount < 100 || amount > 10000000))) {
+      return jsonResponse({
+        error: accountType === 'driver'
+          ? 'Enter a positive whole-naira amount that Paystack can process'
+          : 'Admin withdrawals must be a whole-naira amount between ₦100 and ₦10,000,000',
+      }, 400)
+    }
+
+    let recipientCode: string
+    let recipientName: string
+    let bankName: string
+    let accountLast4: string
+
+    if (accountType === 'driver') {
+      const { data: payoutAccount, error: payoutAccountError } = await admin
+        .from('driver_payout_accounts')
+        .select('recipient_code,recipient_name,bank_name,account_last4')
+        .eq('driver_id', userResult.user.id)
+        .maybeSingle()
+      if (payoutAccountError) {
+        console.error('Could not load driver payout account:', payoutAccountError.message)
+        return jsonResponse({ error: 'Could not load your saved payout account' }, 500)
+      }
+      if (!payoutAccount) {
+        return jsonResponse({ error: 'Add and verify your payout account in Profile before withdrawing' }, 409)
+      }
+      recipientCode = payoutAccount.recipient_code
+      recipientName = payoutAccount.recipient_name
+      bankName = payoutAccount.bank_name
+      accountLast4 = payoutAccount.account_last4
+    } else {
+      const accountNumber = body.accountNumber
+      const bankCode = body.bankCode
+      if (typeof accountNumber !== 'string' || !/^\d{10}$/.test(accountNumber)
+        || typeof bankCode !== 'string' || !/^[A-Za-z0-9_-]{2,20}$/.test(bankCode)) {
+        return jsonResponse({ error: 'Enter a valid 10-digit account number and choose a bank' }, 400)
+      }
+      const resolveQuery = new URLSearchParams({ account_number: accountNumber, bank_code: bankCode })
+      const { response: resolveResponse, payload: resolvePayload } = await paystackRequest(
+        `/bank/resolve?${resolveQuery.toString()}`,
+        paystackSecret,
+      )
+      const resolved = isRecord(resolvePayload?.data) ? resolvePayload.data : null
+      if (!resolveResponse.ok || !resolvePayload?.status || typeof resolved?.account_name !== 'string') {
+        return jsonResponse({ error: resolvePayload?.message ?? 'Could not verify that bank account' }, 422)
+      }
+
+      const { response: recipientResponse, payload: recipientPayload } = await paystackRequest(
+        '/transferrecipient',
+        paystackSecret,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            type: 'nuban',
+            name: resolved.account_name,
+            account_number: accountNumber,
+            bank_code: bankCode,
+            currency: 'NGN',
+          }),
+        },
+      )
+      const recipient = isRecord(recipientPayload?.data) ? recipientPayload.data : null
+      if (!recipientResponse.ok || !recipientPayload?.status || typeof recipient?.recipient_code !== 'string') {
+        return jsonResponse({ error: recipientPayload?.message ?? 'Paystack could not create a transfer recipient' }, 502)
+      }
+      const recipientDetails = isRecord(recipient.details) ? recipient.details : null
+      recipientCode = recipient.recipient_code
+      recipientName = resolved.account_name
+      bankName = typeof recipientDetails?.bank_name === 'string' ? recipientDetails.bank_name : bankCode
+      accountLast4 = accountNumber.slice(-4)
+    }
+
     const reference = accountType === 'driver'
       ? `landride-driver-withdrawal-${crypto.randomUUID()}`
       : `landride-withdrawal-${crypto.randomUUID()}`
-    const recipientDetails = isRecord(recipient.details) ? recipient.details : null
-    const bankName = typeof recipientDetails?.bank_name === 'string' ? recipientDetails.bank_name : bankCode
-    const recipientName = resolved.account_name
     const { error: reserveError } = await admin.rpc(
       accountType === 'driver' ? 'reserve_driver_earnings_withdrawal' : 'reserve_service_fee_withdrawal',
       {
         p_reference: reference,
         p_amount: amount,
         p_requested_by: userResult.user.id,
-        p_recipient_code: recipient.recipient_code,
+        p_recipient_code: recipientCode,
         p_recipient_name: recipientName,
         p_bank_name: bankName,
-        p_account_last4: accountNumber.slice(-4),
+        p_account_last4: accountLast4,
       },
     )
     if (reserveError) return jsonResponse({ error: reserveError.message }, 409)
@@ -171,7 +263,7 @@ Deno.serve(async request => {
         body: JSON.stringify({
           source: 'balance',
           amount: amount * 100,
-          recipient: recipient.recipient_code,
+          recipient: recipientCode,
           reason: accountType === 'driver' ? 'Landride driver earnings withdrawal' : 'Landride service-fee withdrawal',
           reference,
         }),
@@ -184,7 +276,7 @@ Deno.serve(async request => {
         status: 'processing',
         reference,
         accountName: recipientName,
-        accountLast4: accountNumber.slice(-4),
+        accountLast4,
         message: 'Transfer status is being checked. Do not submit another withdrawal for this payment.',
       }, 202)
     }
@@ -196,7 +288,7 @@ Deno.serve(async request => {
           status: 'processing',
           reference,
           accountName: recipientName,
-          accountLast4: accountNumber.slice(-4),
+          accountLast4,
           message: 'Paystack has not confirmed the transfer result yet. Check withdrawal history before trying again.',
         }, 202)
       }
@@ -234,7 +326,7 @@ Deno.serve(async request => {
       status,
       reference,
       accountName: recipientName,
-      accountLast4: accountNumber.slice(-4),
+      accountLast4,
       message: status === 'otp_required'
         ? 'Paystack needs an OTP to continue this transfer.'
         : status === 'success'

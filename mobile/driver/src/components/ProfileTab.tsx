@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { DriverRide, Vehicle } from '../types'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Bank, DriverPayoutAccount, DriverRide, Vehicle } from '../types'
+import { supabase } from '../supabase'
 
 type ProfileTabProps = {
   driverFullName: string
@@ -8,7 +9,19 @@ type ProfileTabProps = {
   online: boolean
   vehicle: Vehicle | null
   rides: DriverRide[]
+  payoutAccount: DriverPayoutAccount | null
+  onPayoutAccountSaved: (account: DriverPayoutAccount) => void
   onSignOut: () => void
+}
+
+async function functionErrorMessage(error: { message: string; context?: unknown }) {
+  if (error.context instanceof Response) {
+    const body: unknown = await error.context.clone().json().catch(() => null)
+    if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string') {
+      return body.error
+    }
+  }
+  return error.message
 }
 
 export function ProfileTab({
@@ -17,8 +30,18 @@ export function ProfileTab({
   online,
   vehicle,
   rides,
+  payoutAccount,
+  onPayoutAccountSaved,
   onSignOut,
 }: ProfileTabProps) {
+  const [banks, setBanks] = useState<Bank[]>([])
+  const [bankSearch, setBankSearch] = useState('')
+  const [bankCode, setBankCode] = useState('')
+  const [accountNumber, setAccountNumber] = useState('')
+  const [showBankOptions, setShowBankOptions] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [payoutFeedback, setPayoutFeedback] = useState<{ text: string; isError: boolean } | null>(null)
+
   const initials = useMemo(() => {
     const parts = driverFullName.trim().split(/\s+/).filter(Boolean)
     if (parts.length === 0) return 'DR'
@@ -37,6 +60,58 @@ export function ProfileTab({
   )
 
   const completionRate = finishedCount > 0 ? Math.round((completedCount / finishedCount) * 100) : 100
+  const bankMatches = useMemo(() => {
+    const query = bankSearch.trim().toLowerCase()
+    if (!query) return banks.slice(0, 8)
+    return banks.filter(bank => bank.name.toLowerCase().includes(query)).slice(0, 8)
+  }, [bankSearch, banks])
+
+  useEffect(() => {
+    let active = true
+    void supabase.functions.invoke('admin-service-fee-payout', {
+      body: { action: 'banks', accountType: 'driver' },
+    }).then(async ({ data, error }) => {
+      if (!active) return
+      if (error) {
+        setPayoutFeedback({ text: await functionErrorMessage(error), isError: true })
+        return
+      }
+      const result = data as { banks?: Bank[] } | null
+      setBanks(result?.banks ?? [])
+      if (!result?.banks?.length) {
+        setPayoutFeedback({ text: 'Paystack returned no Nigerian banks. Check the transfer configuration.', isError: true })
+      }
+    })
+    return () => { active = false }
+  }, [])
+
+  async function savePayoutAccount() {
+    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
+      setPayoutFeedback({ text: 'Choose a bank and enter a 10-digit account number.', isError: true })
+      return
+    }
+    setBusy(true)
+    setPayoutFeedback(null)
+    const { data, error } = await supabase.functions.invoke('admin-service-fee-payout', {
+      body: { action: 'save_account', accountType: 'driver', bankCode, accountNumber },
+    })
+    setBusy(false)
+    if (error) {
+      setPayoutFeedback({ text: await functionErrorMessage(error), isError: true })
+      return
+    }
+    const result = data as { payoutAccount?: DriverPayoutAccount } | null
+    if (!result?.payoutAccount) {
+      setPayoutFeedback({ text: 'Could not save your verified payout account. Try again.', isError: true })
+      return
+    }
+    setAccountNumber('')
+    setBankSearch('')
+    setBankCode('')
+    setShowBankOptions(false)
+    onPayoutAccountSaved(result.payoutAccount)
+    setPayoutFeedback({ text: 'Your payout account is verified and saved.', isError: false })
+  }
 
   return (
     <View style={styles.root}>
@@ -111,10 +186,68 @@ export function ProfileTab({
       </View>
 
       <View style={styles.sectionCard}>
-        <Text style={styles.cardTitle}>Payout account privacy</Text>
-        <Text style={styles.unassignedText}>
-          Enter and verify your bank account in the wallet when withdrawing. Paystack handles account verification; Landride stores only the bank, recipient name, and last four digits.
+        <Text style={styles.cardTitle}>Payout account</Text>
+        {payoutAccount ? (
+          <View style={styles.savedAccount}>
+            <Text style={styles.savedAccountName}>{payoutAccount.recipient_name}</Text>
+            <Text style={styles.savedAccountDetails}>{payoutAccount.bank_name} ···· {payoutAccount.account_last4}</Text>
+            <Text style={styles.savedAccountHint}>Update the account below to change where withdrawals are sent.</Text>
+          </View>
+        ) : (
+          <Text style={styles.unassignedText}>Add and verify your bank account here. You only need to set it once before withdrawing.</Text>
+        )}
+        <Text style={styles.inputLabel}>BANK</Text>
+        <TextInput
+          value={bankSearch}
+          onChangeText={value => {
+            setBankSearch(value)
+            setBankCode('')
+            setShowBankOptions(true)
+          }}
+          onFocus={() => setShowBankOptions(true)}
+          placeholder="Search for your bank"
+          placeholderTextColor="#87938b"
+          style={styles.input}
+        />
+        {showBankOptions && bankMatches.length > 0 && (
+          <View style={styles.bankOptions}>
+            {bankMatches.map(bank => (
+              <Pressable key={bank.code} onPress={() => {
+                setBankCode(bank.code)
+                setBankSearch(bank.name)
+                setShowBankOptions(false)
+              }} style={styles.bankOption}>
+                <Text style={styles.bankOptionText}>{bank.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        <Text style={styles.inputLabel}>ACCOUNT NUMBER</Text>
+        <TextInput
+          keyboardType="numeric"
+          maxLength={10}
+          secureTextEntry
+          value={accountNumber}
+          onChangeText={value => setAccountNumber(value.replace(/\D/g, ''))}
+          placeholder="10-digit account number"
+          placeholderTextColor="#87938b"
+          style={styles.input}
+        />
+        <Text style={styles.accountPrivacy}>
+          Paystack verifies the account. Landride stores only Paystack’s recipient details and the last four digits, not your full account number.
         </Text>
+        {!!payoutFeedback && (
+          <Text style={payoutFeedback.isError ? styles.payoutError : styles.payoutSuccess}>
+            {payoutFeedback.text}
+          </Text>
+        )}
+        <Pressable
+          onPress={() => void savePayoutAccount()}
+          disabled={busy || !bankCode || accountNumber.length !== 10}
+          style={[styles.saveAccountButton, (busy || !bankCode || accountNumber.length !== 10) && styles.disabled]}
+        >
+          {busy ? <ActivityIndicator color="#fff"/> : <Text style={styles.saveAccountButtonText}>{payoutAccount ? 'Update payout account' : 'Verify and save account'}</Text>}
+        </Pressable>
       </View>
 
       <View style={styles.sectionCard}>
@@ -201,6 +334,21 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   cardTitle: { fontSize: 15, fontWeight: '800', color: '#182a20' },
+  savedAccount: { marginTop: 10, padding: 12, borderRadius: 11, backgroundColor: '#edf5ef' },
+  savedAccountName: { fontSize: 13, fontWeight: '800', color: '#203629' },
+  savedAccountDetails: { fontSize: 12, color: '#37644a', marginTop: 3 },
+  savedAccountHint: { fontSize: 11, color: '#69776e', marginTop: 5 },
+  inputLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1, color: '#637267', marginTop: 14, marginBottom: 6 },
+  input: { height: 44, borderWidth: 1, borderColor: '#dfe8e2', borderRadius: 10, paddingHorizontal: 12, color: '#182a20', fontSize: 13, fontWeight: '600', backgroundColor: '#fbfdfb' },
+  bankOptions: { marginTop: 4, borderWidth: 1, borderColor: '#dfe8e2', borderRadius: 10, overflow: 'hidden' },
+  bankOption: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#edf1ed' },
+  bankOptionText: { color: '#203629', fontSize: 12 },
+  accountPrivacy: { fontSize: 11, lineHeight: 16, color: '#69776e', marginTop: 8 },
+  payoutError: { fontSize: 12, lineHeight: 17, color: '#9f493d', marginTop: 10, padding: 10, backgroundColor: '#fff1ed', borderRadius: 10 },
+  payoutSuccess: { fontSize: 12, lineHeight: 17, color: '#326449', marginTop: 10, padding: 10, backgroundColor: '#eaf5ed', borderRadius: 10 },
+  saveAccountButton: { height: 44, borderRadius: 11, backgroundColor: '#0b7540', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  saveAccountButtonText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  disabled: { opacity: 0.55 },
   infoList: { marginTop: 10 },
   infoRow: {
     flexDirection: 'row',

@@ -6,7 +6,7 @@ import * as TaskManager from 'expo-task-manager'
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar'
 import { LOCATION_TASK } from './src/locationTask'
 import { isSupabaseConfigured, supabase } from './src/supabase'
-import { DriverEarning, DriverEarningsSummary, DriverRide, DriverTab, DriverWithdrawal, Vehicle } from './src/types'
+import { DriverEarning, DriverEarningsSummary, DriverPayoutAccount, DriverRide, DriverTab, DriverWithdrawal, Vehicle } from './src/types'
 import { BottomNav } from './src/components/BottomNav'
 import { WalletTab } from './src/components/WalletTab'
 import { ProfileTab } from './src/components/ProfileTab'
@@ -30,6 +30,7 @@ export default function App() {
   const [earningsSummary, setEarningsSummary] = useState<DriverEarningsSummary | null>(null)
   const [earnings, setEarnings] = useState<DriverEarning[]>([])
   const [withdrawals, setWithdrawals] = useState<DriverWithdrawal[]>([])
+  const [payoutAccount, setPayoutAccount] = useState<DriverPayoutAccount | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
   const [walletError, setWalletError] = useState('')
   const [loadingSession, setLoadingSession] = useState(true)
@@ -50,19 +51,23 @@ export default function App() {
   const refreshWallet = useCallback(async () => {
     if (!userId) return
     setWalletLoading(true)
-    const [summaryResult, earningsResult, withdrawalsResult] = await Promise.all([
+    const [summaryResult, earningsResult, withdrawalsResult, payoutAccountResult] = await Promise.all([
       supabase.rpc('driver_earnings_summary'),
       supabase.rpc('driver_earnings_history', { p_limit: 50 }),
       supabase.from('driver_earnings_withdrawals')
         .select('id,amount,reference,recipient_name,bank_name,account_last4,status,failure_reason,created_at')
         .order('created_at', { ascending: false })
         .limit(25),
+      supabase.from('driver_payout_accounts')
+        .select('recipient_name,bank_name,account_last4,updated_at')
+        .maybeSingle(),
     ])
-    const errors = [summaryResult.error, earningsResult.error, withdrawalsResult.error].filter(Boolean)
+    const errors = [summaryResult.error, earningsResult.error, withdrawalsResult.error, payoutAccountResult.error].filter(Boolean)
     setWalletError(errors.map(error => error?.message).join(' · '))
     if (!summaryResult.error) setEarningsSummary((summaryResult.data?.[0] ?? null) as DriverEarningsSummary | null)
     if (!earningsResult.error) setEarnings((earningsResult.data ?? []) as DriverEarning[])
     if (!withdrawalsResult.error) setWithdrawals((withdrawalsResult.data ?? []) as DriverWithdrawal[])
+    if (!payoutAccountResult.error) setPayoutAccount(payoutAccountResult.data as DriverPayoutAccount | null)
     setWalletLoading(false)
   }, [userId])
 
@@ -90,6 +95,7 @@ export default function App() {
       setEarningsSummary(null)
       setEarnings([])
       setWithdrawals([])
+      setPayoutAccount(null)
       setWalletLoading(false)
       setWalletError('')
       return
@@ -277,11 +283,13 @@ export default function App() {
       </View> : loadingDashboard ? <View style={styles.centerState}><ActivityIndicator color="#0b8a4b"/><Text style={styles.stateText}>Loading your driver dashboard…</Text></View> : !isDriver ? <View style={styles.loginCard}><Text style={styles.title}>Driver access needed</Text><Text style={styles.subtitle}>This account isn’t registered as a Landride driver.</Text><Pressable style={styles.secondaryButton} onPress={signOut}><Text style={styles.secondaryText}>Sign out</Text></Pressable></View> : activeTab === 'wallet' ? (
         <WalletTab
           summary={earningsSummary}
+          payoutAccount={payoutAccount}
           earnings={earnings}
           withdrawals={withdrawals}
           loading={walletLoading}
           error={walletError}
           onRefresh={refreshWallet}
+          onOpenProfile={() => setActiveTab('profile')}
         />
       ) : activeTab === 'profile' ? (
         <ProfileTab
@@ -290,6 +298,8 @@ export default function App() {
           online={online}
           vehicle={vehicle}
           rides={rides}
+          payoutAccount={payoutAccount}
+          onPayoutAccountSaved={setPayoutAccount}
           onSignOut={() => void signOut()}
         />
       ) : <>
