@@ -8,7 +8,7 @@ import WalletPanel from './WalletPanel'
 import { supabase } from './lib/supabase'
 
 type Stop = { id: string; name: string; lat: number; lng: number }
-type AvailableTrip = { trip_id: string; vehicle_id: string; vehicle_name: string; seats_total: number; seats_available: number; fare_per_seat: number | null; solo_fare: number | null; departs_at: string | null; status: string }
+type AvailableTrip = { trip_id: string; vehicle_id: string; vehicle_name: string; seats_total: number; seats_available: number; departs_at: string | null; status: string; opening_fare_paid: boolean }
 type Booking = {
   id: string; seats: number; status: string; sharing_ok: boolean; created_at: string;
   trip: { status: string; departs_at: string | null; vehicle: { name: string } | null } | null;
@@ -20,6 +20,7 @@ const historyStatuses = new Set(['completed', 'cancelled', 'no_show'])
 const bookingStatus: Record<string, string> = { pending: 'Waiting for driver', confirmed: 'Confirmed', picked_up: 'On your way', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show' }
 const niceTime = (value: string | null) => value ? new Date(value).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'On demand'
 const naira = (value: number | null) => value == null ? 'Fare set by driver' : `₦${Number(value).toLocaleString()}`
+const tripFare = (trip: AvailableTrip, seatCount: number) => trip.opening_fare_paid ? 200 * seatCount : Math.max(1000, 200 * seatCount)
 
 export default function StudentApp({ displayName, matricNumber, darkMode, onToggleTheme, session }: { displayName: string; matricNumber: string; darkMode: boolean; onToggleTheme: () => void; session: Session }) {
   const [active, setActive] = useState<'Overview' | 'My rides' | 'Ride history' | 'Wallet'>(() => {
@@ -67,16 +68,36 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
     const channel = client.channel(`student-rides-${session.user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings', filter: `student_id=eq.${session.user.id}` }, () => { void refreshBookings() })
       .subscribe()
+    const presenceChannel = client.channel(`student-presence:${session.user.id}`, {
+      config: { private: true, presence: { key: session.user.id } },
+    })
+    presenceChannel.subscribe((status, error) => {
+      if (status === 'SUBSCRIBED') {
+        void presenceChannel.track({ role: 'student' }).then(trackStatus => {
+          if (trackStatus !== 'ok') console.error('Could not publish student online status:', trackStatus)
+        })
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error('Could not connect student online status:', error?.message ?? status)
+      }
+    })
     const onOnline = () => { setOnline(true); void refreshBookings() }
     const onOffline = () => setOnline(false)
     window.addEventListener('online', onOnline); window.addEventListener('offline', onOffline)
-    return () => { alive = false; window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); void client.removeChannel(channel) }
+    return () => {
+      alive = false
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      void client.removeChannel(channel)
+      void client.removeChannel(presenceChannel)
+    }
   }, [refreshBookings, session.user.id])
 
   const upcoming = useMemo(() => bookings.filter(item => !historyStatuses.has(item.status)), [bookings])
   const history = useMemo(() => bookings.filter(item => historyStatuses.has(item.status)), [bookings])
   const activeBooking = upcoming.find(item => item.status === 'confirmed' || item.status === 'picked_up')
   const firstName = displayName.split(/[ @]/)[0] || 'Student'
+  const openingTotalEstimate = Math.max(1000, 200 * seats) + 50
+  const unlockedTotalEstimate = 200 * seats + 50
 
   function openRequest() {
     setActive('Overview'); setRequestError('')
@@ -192,7 +213,12 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
             <select id="quick-destination" className="form-select" value={dropoff} onChange={event => setDropoff(event.target.value)}><option value="">Choose a destination</option>{stops.map(stop => <option value={stop.id} key={stop.id}>{stop.name}</option>)}</select>
             {stopsError ? <div className="dashboard-error">Couldn't load campus stops: {stopsError}</div> : !stops.length ? <div className="dashboard-hint">No enabled campus stops yet. Add locations to the Supabase `stops` table.</div> : null}
             <div className="ride-preferences"><div className="seat-picker"><span>Seats needed</span><div><button aria-label="Remove a seat" disabled={!sharing || seats <= 1} onClick={() => setSeats(value => Math.max(1, value - 1))}>−</button><strong>{seats}</strong><button aria-label="Add a seat" disabled={!sharing} onClick={() => setSeats(value => value + 1)}>+</button></div></div><label className="share-check"><input type="checkbox" checked={sharing} onChange={event => setSharing(event.target.checked)}/><span><Check size={12}/></span>Sharing is okay</label></div>
-            <p className="ride-payment-note">The shown trip fare plus the ₦50 service fee is charged from your wallet if the driver accepts. If cancelled before pickup, both are refunded. If marked no-show, the trip fare is refunded but the service fee is not.</p>
+            {pickup && dropoff && pickup !== dropoff && <div className="ride-total-preview" aria-live="polite">
+              <div><span>{sharing ? `Total for ${seats} ${seats === 1 ? 'seat' : 'seats'}` : 'Private ride total'}</span><small>{sharing ? 'Including the ₦50 service fee' : 'Select a shuttle to see its total'}</small></div>
+              {sharing
+                ? <div className="ride-total-values"><strong>{naira(openingTotalEstimate)}</strong>{unlockedTotalEstimate !== openingTotalEstimate && <small>{naira(unlockedTotalEstimate)} if the trip opening fare is already paid</small>}</div>
+                : <strong className="ride-total-pending">Choose shuttle</strong>}
+            </div>}
             {requestError && <div className="dashboard-error" role="alert">{requestError}</div>}
             <button className="button button-primary request-button" disabled={tripsLoading || !pickup || !dropoff || pickup === dropoff} onClick={searchShuttles}>{tripsLoading ? <>Searching shuttles…</> : <>Search for shuttles <Search size={17}/></>}</button>
           </section>
@@ -213,11 +239,14 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
             <div><span className="section-kicker">CAMPUS SHUTTLES</span><h2 id="shuttle-dialog-title">Choose a shuttle</h2><p>{stops.find(stop => stop.id === pickup)?.name} <ArrowRight size={13}/> {stops.find(stop => stop.id === dropoff)?.name}</p></div>
             <button className="shuttle-dialog-close" onClick={() => setShuttleDialogOpen(false)} aria-label="Close shuttle list"><X size={19}/></button>
           </div>
-          <p className="service-fee-note">The shown trip fare and ₦50 service fee are charged from your wallet if the driver accepts. If cancelled before pickup, both are refunded. If marked no-show, the trip fare is refunded but the service fee is not.</p>
           {tripsLoading ? <div className="shuttle-dialog-state"><span className="loading-spinner"/><strong>Searching available shuttles…</strong><small>Checking live drivers and open seats</small></div>
             : searchError ? <div className="choice-empty" role="alert">Couldn't search shuttles: {searchError}</div>
               : trips.length ? <>
-                <div className="shuttle-dialog-list">{trips.map(trip => <button key={trip.trip_id} className={`shuttle-choice ${selectedTrip === trip.trip_id ? 'shuttle-choice-selected' : ''}`} onClick={() => setSelectedTrip(trip.trip_id)}><span className="choice-icon"><BusFront size={20}/></span><span className="choice-copy"><strong>{trip.vehicle_name}</strong><small>{sharing ? `${trip.seats_available} of ${trip.seats_total} seats available` : 'Private ride'} · {niceTime(trip.departs_at)}</small></span><span className="choice-fare">{naira(sharing ? trip.fare_per_seat : trip.solo_fare)}</span>{selectedTrip === trip.trip_id && <Check className="shuttle-choice-check" size={17}/>}</button>)}</div>
+                <div className="shuttle-dialog-list">{trips.map(trip => {
+                  const bookingSeats = sharing ? seats : trip.seats_total
+                  const total = tripFare(trip, bookingSeats) + 50
+                  return <button key={trip.trip_id} className={`shuttle-choice ${selectedTrip === trip.trip_id ? 'shuttle-choice-selected' : ''}`} onClick={() => setSelectedTrip(trip.trip_id)}><span className="choice-icon"><BusFront size={20}/></span><span className="choice-copy"><strong>{trip.vehicle_name}</strong><small>{sharing ? `${trip.seats_available} of ${trip.seats_total} seats available` : `${trip.seats_available} seats available · private ride`} · {niceTime(trip.departs_at)}</small></span><span className="choice-fare" aria-label={`Total ${naira(total)} including service fee`}><small>Total</small>{naira(total)}</span>{selectedTrip === trip.trip_id && <Check className="shuttle-choice-check" size={17}/>}</button>
+                })}</div>
                 {requestError && <div className="dashboard-error" role="alert">{requestError}</div>}
               </>
                 : <div className="shuttle-dialog-state"><span className="choice-icon"><BusFront size={20}/></span><strong>No bookable shuttles found</strong><small>{searchHint || 'No online shuttle currently has enough open seats for this search.'}</small><button className="text-link" onClick={() => void searchShuttles()}>Search again <ArrowRight size={14}/></button></div>}

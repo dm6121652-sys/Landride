@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { ArrowDownLeft, ArrowUpRight, CreditCard, Plus, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CreditCard, Plus, Search, Send, Wallet, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 
 type WalletTx = {
@@ -11,6 +11,7 @@ type WalletTx = {
   created_at: string
   reference: string | null
 }
+type Recipient = { display_name: string; matric_number: string }
 
 const naira = (v: number) => `₦${Number(v).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`
 
@@ -30,6 +31,12 @@ export default function WalletPanel({ session }: { session: Session }) {
   const [fundError, setFundError] = useState('')
   const [paymentMessage, setPaymentMessage] = useState('')
   const [paymentError, setPaymentError] = useState(false)
+  const [recipientMatric, setRecipientMatric] = useState('')
+  const [resolvedRecipient, setResolvedRecipient] = useState<Recipient | null>(null)
+  const [lookupBusy, setLookupBusy] = useState(false)
+  const [transferAmount, setTransferAmount] = useState('')
+  const [transferBusy, setTransferBusy] = useState(false)
+  const [transferError, setTransferError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   const fetchBalance = useCallback(async () => {
@@ -48,6 +55,36 @@ export default function WalletPanel({ session }: { session: Session }) {
     }
     setLoading(false)
   }, [session.user.id])
+
+  async function lookupRecipient() {
+    const matric = recipientMatric.trim().toUpperCase()
+    if (matric.length < 3) { setTransferError('Enter the student’s matric number.'); return }
+    if (!supabase) { setTransferError('Landride is not connected.'); return }
+    setLookupBusy(true); setTransferError(''); setResolvedRecipient(null)
+    const { data, error } = await supabase.rpc('resolve_student_recipient', { p_matric_number: matric })
+    setLookupBusy(false)
+    if (error) { setTransferError(error.message); return }
+    const found = (data as Recipient[] | null)?.[0]
+    if (!found) { setTransferError('No other student was found with that matric number.'); return }
+    setResolvedRecipient(found)
+  }
+
+  async function sendToStudent() {
+    const amount = Number(transferAmount)
+    if (!resolvedRecipient) { setTransferError('Find and confirm the student first.'); return }
+    if (!Number.isFinite(amount) || amount < 1 || Math.round(amount * 100) !== amount * 100) { setTransferError('Enter a valid amount of at least ₦1.'); return }
+    if (!supabase) { setTransferError('Landride is not connected.'); return }
+    if (!window.confirm(`Send ${naira(amount)} to ${resolvedRecipient.display_name} (${resolvedRecipient.matric_number})? Wallet transfers cannot be undone after they complete.`)) return
+    setTransferBusy(true); setTransferError('')
+    const { data, error } = await supabase.rpc('transfer_wallet_by_matric', { p_recipient_matric: resolvedRecipient.matric_number, p_amount: amount })
+    setTransferBusy(false)
+    if (error) { setTransferError(error.message); return }
+    const result = data as { recipient_name?: string } | null
+    setPaymentError(false)
+    setPaymentMessage(`Sent ${naira(amount)} to ${result?.recipient_name ?? resolvedRecipient.display_name}.`)
+    setRecipientMatric(''); setResolvedRecipient(null); setTransferAmount('')
+    await Promise.all([fetchBalance(), fetchTransactions()])
+  }
 
   const fetchTransactions = useCallback(async () => {
     if (!supabase) return
@@ -187,6 +224,18 @@ export default function WalletPanel({ session }: { session: Session }) {
           </button>
         </div>
       </div>
+
+      <section className="wallet-transfer-card reference-panel">
+        <div className="wallet-account-heading"><span className="wallet-account-icon"><Send size={17}/></span><div><strong>Send money to a student</strong><span>Look them up by matric number, confirm their name, then send from your wallet.</span></div></div>
+        <div className="wallet-recipient-lookup">
+          <label className="form-label" htmlFor="transfer-matric">Recipient matric number</label>
+          <div className="wallet-recipient-input-row"><input id="transfer-matric" className="wallet-transfer-input" autoComplete="off" placeholder="Enter their matric number" value={recipientMatric} onChange={event => { setRecipientMatric(event.target.value); setResolvedRecipient(null); setTransferAmount(''); setTransferError('') }} onKeyDown={event => { if (event.key === 'Enter') void lookupRecipient() }}/><button className="button button-secondary wallet-transfer-toggle" type="button" onClick={() => void lookupRecipient()} disabled={lookupBusy || recipientMatric.trim().length < 3}>{lookupBusy ? 'Searching…' : <><Search size={15}/> Find student</>}</button></div>
+        </div>
+        {resolvedRecipient && <div className="wallet-recipient-confirm"><span className="wallet-recipient-avatar">{resolvedRecipient.display_name.trim().charAt(0).toUpperCase()}</span><div><strong>{resolvedRecipient.display_name}</strong><span>{resolvedRecipient.matric_number}</span></div><span className="recipient-confirmed-label">Student found</span></div>}
+        {resolvedRecipient && <div className="wallet-transfer-form"><label className="form-label" htmlFor="transfer-amount">Amount to send</label><div className="wallet-amount-input-wrap"><span className="wallet-amount-prefix">₦</span><input id="transfer-amount" className="wallet-amount-input" type="number" min="1" step="0.01" placeholder="0.00" value={transferAmount} onChange={event => setTransferAmount(event.target.value)}/></div><button className="button button-primary wallet-fund-submit" type="button" disabled={transferBusy || !transferAmount} onClick={() => void sendToStudent()}>{transferBusy ? 'Sending…' : 'Review and send'}</button></div>}
+        {transferError && <div className="dashboard-error" role="alert">{transferError}</div>}
+        <p className="wallet-transfer-footnote">Transfers move money between Landride wallets. Add funds to your wallet first if needed.</p>
+      </section>
 
       {/* Stat chips */}
       <div className="wallet-stats">

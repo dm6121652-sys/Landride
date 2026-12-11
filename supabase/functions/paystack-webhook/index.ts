@@ -33,7 +33,7 @@ Deno.serve(async request => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY')
-  const signature = request.headers.get('x-paystack-signature')
+  const signature = request.headers.get('Paystack-Signature') ?? request.headers.get('x-paystack-signature')
   if (!supabaseUrl || !serviceRoleKey || !paystackSecret) {
     console.error('Paystack webhook is missing required function secrets')
     return jsonResponse({ error: 'Webhook is not configured' }, 500)
@@ -45,7 +45,10 @@ Deno.serve(async request => {
     return jsonResponse({ error: 'Invalid Paystack signature' }, 401)
   }
 
-  let event: { event?: unknown; data?: { reference?: unknown; reason?: unknown } }
+  let event: {
+    event?: unknown
+    data?: { reference?: unknown; reason?: unknown }
+  }
   try {
     event = JSON.parse(rawBody)
   } catch {

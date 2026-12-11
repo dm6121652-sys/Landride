@@ -80,6 +80,33 @@
 .wallet-tx-amount.tx-credit { color: #0b8a4b; }
 .wallet-tx-amount.tx-debit { color: #b3261e; }
 
+/* Student wallet peer transfers */
+.wallet-transfer-card { display: grid; gap: 16px; padding: 22px; }
+.wallet-account-heading { display: flex; align-items: center; gap: 11px; }
+.wallet-account-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--green-light); color: var(--green); }
+.wallet-account-heading > div { display: grid; gap: 3px; }
+.wallet-account-heading strong { font-size: 14px; }
+.wallet-account-heading span { color: var(--mute); font-size: 11px; line-height: 1.45; }
+.wallet-recipient-lookup { display: grid; gap: 8px; }
+.wallet-recipient-input-row { display: flex; gap: 9px; }
+.wallet-recipient-input-row .wallet-transfer-input { flex: 1; min-width: 0; }
+.wallet-recipient-confirm { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.wallet-recipient-avatar { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--green-light); color: var(--green-dark); font-weight: 700; }
+.wallet-recipient-confirm > div { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.wallet-recipient-confirm strong { color: var(--ink); font-size: 13px; }
+.wallet-recipient-confirm > div span { color: var(--mute); font-size: 11px; }
+.recipient-confirmed-label { color: var(--green); font-size: 10px; font-weight: 700; }
+.wallet-transfer-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; }
+.wallet-transfer-form { display: grid; gap: 9px; }
+.wallet-transfer-form .form-label { margin: 2px 0 0; }
+.wallet-transfer-input { width: 100%; min-height: 46px; padding: 0 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: 500 14px var(--body); }
+.wallet-transfer-footnote { margin: -6px 0 0; color: var(--mute); font-size: 11px; line-height: 1.5; }
+[data-theme='dark'] .wallet-transfer-card { background: #242628; border-color: #414244; color: #f0ece8; }
+[data-theme='dark'] .wallet-account-icon { background: #263c30; color: #8bc8a3; }
+[data-theme='dark'] .wallet-recipient-confirm { background: #1b1d1f; border-color: #414244; }
+[data-theme='dark'] .wallet-recipient-confirm strong { color: #f0ece8; }
+[data-theme='dark'] .wallet-transfer-input { background: #202123; border-color: #514a45; color: #f0ece8; }
+
 /* Fund modal */
 .wallet-modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 18px; background: #101b15a8; backdrop-filter: blur(5px); }
 .wallet-modal { width: min(100%, 480px); max-height: min(680px, calc(100dvh - 36px)); overflow: auto; padding: 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 80px #071b1080; animation: shuttle-dialog-in .18s ease-out; }
@@ -135,6 +162,8 @@
 /* Responsive */
 @media (max-width: 600px) {
   .wallet-hero { flex-direction: column; align-items: flex-start; padding: 22px; }
+  .wallet-transfer-card { padding: 18px; }
+  .wallet-recipient-input-row { align-items: stretch; flex-direction: column; }
   .wallet-stats { flex-direction: column; }
   .wallet-quick-amounts { gap: 7px; }
   .wallet-quick-chip { flex: 1; min-width: calc(50% - 4px); text-align: center; }

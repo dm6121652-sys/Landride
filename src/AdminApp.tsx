@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Activity, Banknote, BusFront, Check, History, LayoutDashboard, LogOut, MapPin, Plus, RefreshCw, Shield, Trash2, Users } from 'lucide-react'
+import { Activity, Banknote, BusFront, Check, History, LayoutDashboard, LogOut, Mail, MapPin, Plus, RefreshCw, Shield, Trash2, Users } from 'lucide-react'
 import Brand from './Brand'
 import ThemeToggle from './ThemeToggle'
 import AdminRideHistory from './AdminRideHistory'
 import AdminWithdrawals from './AdminWithdrawals'
 import AdminUsers from './AdminUsers'
+import AdminEmailCampaign from './AdminEmailCampaign'
 import { supabase } from './lib/supabase'
 
-type AdminTab = 'Overview' | 'Students' | 'Drivers' | 'Admins' | 'Drivers & shuttles' | 'Campus stops' | 'Trips' | 'Ride history' | 'Withdrawals'
+type AdminTab = 'Overview' | 'Students' | 'Drivers' | 'Admins' | 'Drivers & shuttles' | 'Campus stops' | 'Trips' | 'Ride history' | 'Email users' | 'Withdrawals'
 type Profile = { id: string; display_name: string | null; matric_number: string | null; role: string }
-type Vehicle = { id: string; name: string; driver_id: string | null; seats_total: number; fare_per_seat: number | null; solo_fare: number | null; enabled: boolean }
+type Vehicle = { id: string; name: string; driver_id: string | null; seats_total: number; enabled: boolean }
 type Stop = { id: string; name: string; lat: number; lng: number; enabled: boolean }
 type Trip = { id: string; status: string; departs_at: string | null; vehicle: { name: string } | null }
 type Fee = { id: string; amount: number; booking_id: string; collected_at: string; refunded_at: string | null }
 type FeeSummary = { gross_collected: number; refunded: number; withdrawn: number; reserved: number; available: number }
+type StudentMetrics = { registered_students: number; shuttle_fares_collected: number }
+type DriverMetrics = { registered_drivers: number; shuttle_earnings: number }
 
 const naira = (value: number) => `₦${Number(value).toLocaleString('en-NG')}`
 
@@ -31,6 +34,16 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
   const [trips, setTrips] = useState<Trip[]>([])
   const [fees, setFees] = useState<Fee[]>([])
   const [feeSummary, setFeeSummary] = useState<FeeSummary | null>(null)
+  const [studentMetrics, setStudentMetrics] = useState<StudentMetrics | null>(null)
+  const [studentMetricsError, setStudentMetricsError] = useState('')
+  const [onlineStudentIds, setOnlineStudentIds] = useState<Set<string>>(new Set())
+  const [syncedStudentPresenceCount, setSyncedStudentPresenceCount] = useState(0)
+  const [studentPresenceError, setStudentPresenceError] = useState('')
+  const [driverMetrics, setDriverMetrics] = useState<DriverMetrics | null>(null)
+  const [driverMetricsError, setDriverMetricsError] = useState('')
+  const [onlineDriverIds, setOnlineDriverIds] = useState<Set<string>>(new Set())
+  const [driverLocationsLoaded, setDriverLocationsLoaded] = useState(false)
+  const [driverLocationsError, setDriverLocationsError] = useState('')
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState('')
   const [stopName, setStopName] = useState('')
@@ -39,20 +52,43 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
   const [vehicleName, setVehicleName] = useState('')
   const [vehicleSeats, setVehicleSeats] = useState('4')
   const [vehicleDriver, setVehicleDriver] = useState('')
-  const [vehicleFarePerSeat, setVehicleFarePerSeat] = useState('')
-  const [vehicleSoloFare, setVehicleSoloFare] = useState('')
-  const [fareEdits, setFareEdits] = useState<Record<string, { fare_per_seat: string; solo_fare: string }>>({})
   const [busy, setBusy] = useState(false)
+
+  const refreshStudentMetrics = useCallback(async () => {
+    if (!supabase) return
+    const { data, error } = await supabase.rpc('admin_student_metrics')
+    if (error) {
+      setStudentMetrics(null)
+      setStudentMetricsError(error.message)
+      return
+    }
+    setStudentMetrics((data?.[0] ?? null) as StudentMetrics | null)
+    setStudentMetricsError('')
+  }, [])
+
+  const refreshDriverMetrics = useCallback(async () => {
+    if (!supabase) return
+    const { data, error } = await supabase.rpc('admin_driver_metrics')
+    if (error) {
+      setDriverMetrics(null)
+      setDriverMetricsError(error.message)
+      return
+    }
+    setDriverMetrics((data?.[0] ?? null) as DriverMetrics | null)
+    setDriverMetricsError('')
+  }, [])
 
   const refresh = useCallback(async () => {
     if (!supabase) {
       setLoading(false)
       return
     }
+    void refreshStudentMetrics()
+    void refreshDriverMetrics()
     setLoading(true)
     const [profilesResult, vehiclesResult, stopsResult, tripsResult, feesResult, summaryResult] = await Promise.all([
       supabase.from('profiles').select('id,display_name,matric_number,role').order('display_name'),
-      supabase.from('vehicles').select('id,name,driver_id,seats_total,fare_per_seat,solo_fare,enabled').order('name'),
+      supabase.from('vehicles').select('id,name,driver_id,seats_total,enabled').order('name'),
       supabase.from('stops').select('id,name,lat,lng,enabled').order('name'),
       supabase.from('trips').select('id,status,departs_at,vehicle:vehicles(name)').order('created_at', { ascending: false }).limit(30),
       supabase.from('service_fee_ledger').select('id,amount,booking_id,collected_at,refunded_at').order('collected_at', { ascending: false }).limit(100),
@@ -63,18 +99,135 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
     setProfiles((profilesResult.data ?? []) as Profile[])
     const loadedVehicles = (vehiclesResult.data ?? []) as Vehicle[]
     setVehicles(loadedVehicles)
-    setFareEdits(Object.fromEntries(loadedVehicles.map(vehicle => [vehicle.id, {
-      fare_per_seat: vehicle.fare_per_seat == null ? '' : String(vehicle.fare_per_seat),
-      solo_fare: vehicle.solo_fare == null ? '' : String(vehicle.solo_fare),
-    }])))
     setStops((stopsResult.data ?? []) as Stop[])
     setTrips((tripsResult.data ?? []) as unknown as Trip[])
     setFees((feesResult.data ?? []) as Fee[])
     setFeeSummary((summaryResult.data?.[0] ?? null) as FeeSummary | null)
     setLoading(false)
-  }, [])
+  }, [refreshDriverMetrics, refreshStudentMetrics])
 
   useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    if (tab !== 'Students') return
+    void refreshStudentMetrics()
+  }, [refreshStudentMetrics, tab])
+  useEffect(() => {
+    if (tab !== 'Drivers') return
+    void refreshDriverMetrics()
+  }, [refreshDriverMetrics, tab])
+  useEffect(() => {
+    const client = supabase
+    if (tab !== 'Students' || !client) {
+      setOnlineStudentIds(new Set())
+      setSyncedStudentPresenceCount(0)
+      return
+    }
+
+    let active = true
+    const syncedStudentIds = new Set<string>()
+    setOnlineStudentIds(new Set())
+    setSyncedStudentPresenceCount(0)
+    setStudentPresenceError('')
+
+    const channels = profiles.filter(profile => profile.role === 'student').map(profile => {
+      const channel = client.channel(`student-presence:${profile.id}`, {
+        config: { private: true, presence: { key: profile.id } },
+      })
+      channel.on('presence', { event: 'sync' }, () => {
+        if (!active) return
+        const isOnline = Object.values(channel.presenceState()).some(presences => presences.length > 0)
+        setOnlineStudentIds(current => {
+          if (current.has(profile.id) === isOnline) return current
+          const next = new Set(current)
+          if (isOnline) next.add(profile.id)
+          else next.delete(profile.id)
+          return next
+        })
+        if (!syncedStudentIds.has(profile.id)) {
+          syncedStudentIds.add(profile.id)
+          setSyncedStudentPresenceCount(syncedStudentIds.size)
+        }
+      }).subscribe((status, error) => {
+        if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          setStudentPresenceError(error?.message ?? `Presence channel ${status.toLowerCase()}.`)
+        }
+      })
+      return channel
+    })
+
+    return () => {
+      active = false
+      setOnlineStudentIds(new Set())
+      setSyncedStudentPresenceCount(0)
+      channels.forEach(channel => { void client.removeChannel(channel) })
+    }
+  }, [profiles, tab])
+  useEffect(() => {
+    const client = supabase
+    if (tab !== 'Drivers' || !client) {
+      setOnlineDriverIds(new Set())
+      setDriverLocationsLoaded(false)
+      return
+    }
+
+    let active = true
+    const driverIds = new Set(profiles.filter(profile => profile.role === 'driver').map(profile => profile.id))
+    const updatesDuringLoad = new Map<string, boolean>()
+    setOnlineDriverIds(new Set())
+    setDriverLocationsLoaded(false)
+    setDriverLocationsError('')
+
+    const applyDriverStatus = (driverId: string, isOnline: boolean) => {
+      setOnlineDriverIds(current => {
+        if (current.has(driverId) === isOnline) return current
+        const next = new Set(current)
+        if (isOnline) next.add(driverId)
+        else next.delete(driverId)
+        return next
+      })
+    }
+    const channel = client.channel('admin-driver-online-status')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_locations' }, payload => {
+        const record = payload.eventType === 'DELETE' ? payload.old : payload.new
+        const driverId = typeof record.driver_id === 'string' ? record.driver_id : ''
+        if (!active || !driverIds.has(driverId)) return
+        const isOnline = payload.eventType !== 'DELETE' && record.online === true
+        updatesDuringLoad.set(driverId, isOnline)
+        applyDriverStatus(driverId, isOnline)
+      })
+      .subscribe((status, error) => {
+        if (!active) return
+        if (status === 'SUBSCRIBED') {
+          updatesDuringLoad.clear()
+          void client.from('driver_locations').select('driver_id,online').then(({ data, error: queryError }) => {
+            if (!active) return
+            if (queryError) {
+              setDriverLocationsError(queryError.message)
+              return
+            }
+            const onlineIds = new Set((data ?? [])
+              .filter(location => driverIds.has(location.driver_id) && location.online)
+              .map(location => location.driver_id))
+            for (const [driverId, isOnline] of updatesDuringLoad) {
+              if (isOnline) onlineIds.add(driverId)
+              else onlineIds.delete(driverId)
+            }
+            setOnlineDriverIds(onlineIds)
+            setDriverLocationsLoaded(true)
+            setDriverLocationsError('')
+          })
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setDriverLocationsError(error?.message ?? `Driver status channel ${status.toLowerCase()}.`)
+        }
+      })
+
+    return () => {
+      active = false
+      setOnlineDriverIds(new Set())
+      setDriverLocationsLoaded(false)
+      void client.removeChannel(channel)
+    }
+  }, [profiles, tab])
 
   async function addStop() {
     if (!supabase || !stopName.trim() || !Number.isFinite(Number(stopLat)) || !Number.isFinite(Number(stopLng))) return
@@ -116,21 +269,11 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
       setNotice('Seat capacity must be a whole number greater than zero.')
       return
     }
-    const farePerSeat = Number(vehicleFarePerSeat)
-    const soloFare = Number(vehicleSoloFare)
-    if (!vehicleFarePerSeat.trim() || !vehicleSoloFare.trim()
-      || !Number.isFinite(farePerSeat) || farePerSeat < 0
-      || !Number.isFinite(soloFare) || soloFare < 0) {
-      setNotice('Set a valid fare per seat and private-ride fare before assigning the shuttle.')
-      return
-    }
     setBusy(true)
     const { error } = await supabase.from('vehicles').insert({
       name: vehicleName.trim(),
       seats_total: seats,
       driver_id: vehicleDriver,
-      fare_per_seat: farePerSeat,
-      solo_fare: soloFare,
       enabled: true,
     })
     setBusy(false)
@@ -138,23 +281,8 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
     if (!error) {
       setVehicleName('')
       setVehicleDriver('')
-      setVehicleFarePerSeat('')
-      setVehicleSoloFare('')
       await refresh()
     }
-  }
-
-  async function saveVehicleFares(vehicle: Vehicle) {
-    if (!supabase) return
-    const draft = fareEdits[vehicle.id]
-    const farePerSeat = draft?.fare_per_seat.trim() ? Number(draft.fare_per_seat) : null
-    const soloFare = draft?.solo_fare.trim() ? Number(draft.solo_fare) : null
-    if ((farePerSeat !== null && (!Number.isFinite(farePerSeat) || farePerSeat < 0))
-      || (soloFare !== null && (!Number.isFinite(soloFare) || soloFare < 0))) {
-      setNotice('Fares must be valid amounts of ₦0 or more.')
-      return
-    }
-    await updateVehicle(vehicle, { fare_per_seat: farePerSeat, solo_fare: soloFare })
   }
 
   async function updateVehicle(vehicle: Vehicle, patch: Partial<Vehicle>) {
@@ -184,6 +312,7 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
     { name: 'Campus stops', icon: MapPin },
     { name: 'Trips', icon: Activity },
     { name: 'Ride history', icon: History },
+    { name: 'Email users', icon: Mail },
     { name: 'Withdrawals', icon: Banknote },
   ]
 
@@ -260,10 +389,8 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
               <label>Driver account<select value={vehicleDriver} onChange={event => setVehicleDriver(event.target.value)}>
                 <option value="">Choose driver</option>{drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.display_name || driver.id.slice(0, 8)}</option>)}
               </select></label>
-              <label>Shared fare per seat (₦)<input type="number" min="0" step="0.01" value={vehicleFarePerSeat} onChange={event => setVehicleFarePerSeat(event.target.value)} placeholder="e.g. 200"/></label>
-              <label>Private-ride fare (₦)<input type="number" min="0" step="0.01" value={vehicleSoloFare} onChange={event => setVehicleSoloFare(event.target.value)} placeholder="e.g. 1000"/></label>
-              <p className="admin-form-hint">These fares are charged to the student wallet when the driver accepts. The ₦50 service fee is separate.</p>
-              <button className="button button-primary" disabled={busy || !vehicleName.trim() || !vehicleDriver || !vehicleFarePerSeat.trim() || !vehicleSoloFare.trim()} onClick={() => void addVehicle()}><Plus size={16}/> Assign shuttle</button>
+              <p className="admin-form-hint">The first accepted booking on each trip costs ₦1,000 minimum (or ₦200 per seat for bookings over five seats). Later bookings cost ₦200 per seat. A ₦50 service fee is charged on every booking.</p>
+              <button className="button button-primary" disabled={busy || !vehicleName.trim() || !vehicleDriver} onClick={() => void addVehicle()}><Plus size={16}/> Assign shuttle</button>
             </div>
           </section>
           <section className="admin-card">
@@ -276,11 +403,6 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
             <div className="admin-card-head"><div><span>VEHICLES</span><h2>Shuttle fleet</h2></div></div>
             {vehicles.map(vehicle => <div className="admin-list-row" key={vehicle.id}>
               <BusFront size={17}/><div className="admin-vehicle-main"><strong>{vehicle.name}</strong><small>{profiles.find(profile => profile.id === vehicle.driver_id)?.display_name || 'Unassigned'} · {vehicle.seats_total} seats</small>
-                <div className="admin-fare-editor">
-                  <label>Shared fare<input type="number" min="0" step="0.01" value={fareEdits[vehicle.id]?.fare_per_seat ?? ''} onChange={event => setFareEdits(current => ({ ...current, [vehicle.id]: { ...current[vehicle.id], fare_per_seat: event.target.value, solo_fare: current[vehicle.id]?.solo_fare ?? '' } }))}/></label>
-                  <label>Private fare<input type="number" min="0" step="0.01" value={fareEdits[vehicle.id]?.solo_fare ?? ''} onChange={event => setFareEdits(current => ({ ...current, [vehicle.id]: { ...current[vehicle.id], solo_fare: event.target.value, fare_per_seat: current[vehicle.id]?.fare_per_seat ?? '' } }))}/></label>
-                  <button className="button button-outline button-small" disabled={busy} onClick={() => void saveVehicleFares(vehicle)}>Save fares</button>
-                </div>
               </div>
               <button className={`admin-toggle ${vehicle.enabled ? 'enabled' : ''}`} onClick={() => void updateVehicle(vehicle, { enabled: !vehicle.enabled })}>{vehicle.enabled ? 'Enabled' : 'Disabled'}</button>
             </div>)}
@@ -313,7 +435,25 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
               <option value="scheduled">Scheduled</option><option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
             </select>}
           </div>) : <div className="admin-empty">No trips have been opened yet.</div>}
-        </section> : tab === 'Students' ? <AdminUsers profiles={profiles} role="student" title="Students" kicker="STUDENT DIRECTORY"/> : tab === 'Drivers' ? <AdminUsers profiles={profiles} role="driver" title="Drivers" kicker="DRIVER DIRECTORY"/> : tab === 'Admins' ? <AdminUsers profiles={profiles} role="admin" title="Admins" kicker="ADMIN DIRECTORY"/> : tab === 'Ride history' ? <AdminRideHistory/> : <AdminWithdrawals/>}
+        </section> : tab === 'Students' ? <>
+          {studentMetricsError && <div className="dashboard-error" role="alert">Couldn’t load student metrics: {studentMetricsError}</div>}
+          {studentPresenceError && <div className="dashboard-error" role="alert">Couldn’t load live student presence: {studentPresenceError}</div>}
+          <div className="admin-stats admin-stats-three">
+            <article><span>Students online</span><strong>{syncedStudentPresenceCount === students.length ? onlineStudentIds.size : '…'}</strong><small>Live now</small></article>
+            <article><span>Students registered</span><strong>{studentMetrics ? studentMetrics.registered_students : '—'}</strong><small>Registered campus riders</small></article>
+            <article><span>Shuttle fares paid</span><strong>{studentMetrics ? naira(Number(studentMetrics.shuttle_fares_collected)) : '—'}</strong><small>Excludes refunds and service fees</small></article>
+          </div>
+          <AdminUsers profiles={profiles} role="student" title="Students" kicker="STUDENT DIRECTORY"/>
+        </> : tab === 'Drivers' ? <>
+          {driverMetricsError && <div className="dashboard-error" role="alert">Couldn’t load driver metrics: {driverMetricsError}</div>}
+          {driverLocationsError && <div className="dashboard-error" role="alert">Couldn’t load live driver status: {driverLocationsError}</div>}
+          <div className="admin-stats admin-stats-three">
+            <article><span>Drivers online</span><strong>{driverLocationsLoaded ? onlineDriverIds.size : '…'}</strong><small>Live driver status</small></article>
+            <article><span>Drivers registered</span><strong>{driverMetrics ? driverMetrics.registered_drivers : '—'}</strong><small>Driver accounts</small></article>
+            <article><span>Shuttle earnings</span><strong>{driverMetrics ? naira(Number(driverMetrics.shuttle_earnings)) : '—'}</strong><small>Excludes refunded rides</small></article>
+          </div>
+          <AdminUsers profiles={profiles} role="driver" title="Drivers" kicker="DRIVER DIRECTORY"/>
+        </> : tab === 'Admins' ? <AdminUsers profiles={profiles} role="admin" title="Admins" kicker="ADMIN DIRECTORY"/> : tab === 'Ride history' ? <AdminRideHistory/> : tab === 'Email users' ? <AdminEmailCampaign/> : <AdminWithdrawals/>}
       </main>
     </div>
   </div>
