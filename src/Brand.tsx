@@ -2,9 +2,9 @@ export default function Brand() {
   return (
     <div className="brand auth-brand">
       <span className="brand-mark">
-        <img src="/landride-logo.png" alt="Landride" />
+        <img src="/landride-logo.png" alt="LMUShuttles" />
       </span>
-      <span>landride<span className="brand-dot">.</span></span>
+      <span>LMUShuttles<span className="brand-dot">.</span></span>
     </div>
   )
 }

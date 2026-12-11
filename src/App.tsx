@@ -44,8 +44,8 @@ export default function App() {
       if (!alive) return
       if (error) { setAccessError(error.message); setProfileReady(true); return }
       setUserRole(data.role)
-      if (data.role === 'driver') { setAccessError('Open the Landride Driver app to manage your shuttle and ride requests.'); setProfileReady(true); return }
-      if (data.role !== 'student' && data.role !== 'admin') { setAccessError('This account does not have access to Landride.'); setProfileReady(true); return }
+      if (data.role === 'driver') { setAccessError('Open the LMUShuttles Driver app to manage your shuttle and ride requests.'); setProfileReady(true); return }
+      if (data.role !== 'student' && data.role !== 'admin') { setAccessError('This account does not have access to LMUShuttles.'); setProfileReady(true); return }
       setDisplayName(data.display_name || session.user.email || 'Student')
       setMatricNumber(data.matric_number || '')
       setAccessError('')

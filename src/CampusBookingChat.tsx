@@ -51,7 +51,7 @@ function CampusChatMessages({ messages, showTimestamps = false, animate: shouldA
       const fromStudent = message.sender === 'student'
       return <div className={`campus-chat-row ${fromStudent ? 'from-student' : 'from-guide'}`} key={`${message.sender}-${index}`}>
         <motion.div className={`campus-chat-message ${fromStudent ? 'student-message' : 'guide-message'}`}>
-          {!fromStudent && <span className="campus-chat-sender">LANDRIDE GUIDE</span>}
+          {!fromStudent && <span className="campus-chat-sender">LMUSHUTTLES GUIDE</span>}
           {showTimestamps && message.timestamp && <span className="campus-chat-time">{message.timestamp}</span>}
           <span>{message.text}</span>
         </motion.div>
@@ -64,7 +64,7 @@ const exampleMessages: CampusChatMessage[] = [
   { sender: 'student', text: 'Can I get a ride from the Library to First College Building?' },
   { sender: 'guide', text: 'Choose those stops, then search to see shuttles with live seats available.' },
   { sender: 'student', text: 'I need one seat. How do I book it?' },
-  { sender: 'guide', text: 'Select a shuttle and send your request. The driver will confirm it in Landride.' },
+  { sender: 'guide', text: 'Select a shuttle and send your request. The driver will confirm it in LMUShuttles.' },
 ]
 
 export default function CampusBookingChat() {
@@ -73,11 +73,11 @@ export default function CampusBookingChat() {
       <div className="booking-chat-copy">
         <span className="editorial-eyebrow editorial-eyebrow-green">A RIDE FLOW THAT MAKES SENSE</span>
         <h2 id="booking-chat-title">A few clear steps.<br/><em>A ride on the way.</em></h2>
-        <p>See how Landride guides a student from choosing campus stops to sending a shuttle request.</p>
+        <p>See how LMUShuttles guides a student from choosing campus stops to sending a shuttle request.</p>
         <div className="booking-chat-facts"><span>Pickup and destination</span><span>Seats available</span><span>Driver confirmation</span></div>
       </div>
       <div className="booking-chat-card">
-        <div className="booking-chat-card-head"><span className="booking-chat-icon"><span>LU</span></span><span><strong>Landride ride guide</strong><small>Example booking conversation</small></span><span className="booking-chat-tag">CAMPUS TRIPS</span></div>
+        <div className="booking-chat-card-head"><span className="booking-chat-icon"><span>LU</span></span><span><strong>LMUShuttles ride guide</strong><small>Example booking conversation</small></span><span className="booking-chat-tag">CAMPUS TRIPS</span></div>
         <CampusChatMessages messages={exampleMessages}/>
         <div className="booking-chat-card-foot"><span>Booking starts in the student dashboard</span></div>
       </div>

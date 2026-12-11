@@ -18,7 +18,7 @@ export default function HeroSection({ onAuth }: { onAuth: (mode: 'signin' | 'sig
           <p className="clean-hero-subtitle">Campus travel, made easier. Find a shuttle, choose familiar stops and follow your ride from one simple place.</p>
           <div className="clean-hero-actions">
             <button className="hero-route-submit" onClick={() => onAuth('signup')}>Plan a campus ride</button>
-            <a className="hero-explore-link" href="#how">Explore Landride</a>
+            <a className="hero-explore-link" href="#how">Explore LMUShuttles</a>
           </div>
           <div className="hero-trust-bar"><span>Landmark campus stops</span><i aria-hidden="true"/><span>Live seat availability</span><i aria-hidden="true"/><span>One simple booking</span></div>
         </div>

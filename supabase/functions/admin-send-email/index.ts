@@ -133,8 +133,8 @@ Deno.serve(async request => {
 
   const safeSubject = escapeHtml(subject)
   const safeMessage = escapeHtml(message).replace(/\r\n?|\n/g, '<br>')
-  const html = `<div style="background:#f4f7f5;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#14251b"><div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #dfe8e2;border-radius:16px;overflow:hidden"><div style="padding:20px 28px;background:#075d36;color:#ffffff;font-size:20px;font-weight:700">Landride</div><div style="padding:30px 28px"><h1 style="margin:0 0 20px;font-size:22px;line-height:1.35">${safeSubject}</h1><p style="margin:0;font-size:15px;line-height:1.7">${safeMessage}</p></div><div style="padding:16px 28px;border-top:1px solid #edf1ed;color:#69776e;font-size:12px">You’re receiving this email because you have a Landride account.</div></div></div>`
-  const text = `Landride\n\n${subject}\n\n${message}\n\nYou’re receiving this email because you have a Landride account.`
+  const html = `<div style="background:#f4f7f5;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#14251b"><div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #dfe8e2;border-radius:16px;overflow:hidden"><div style="padding:20px 28px;background:#075d36;color:#ffffff;font-size:20px;font-weight:700">LMUShuttles</div><div style="padding:30px 28px"><h1 style="margin:0 0 20px;font-size:22px;line-height:1.35">${safeSubject}</h1><p style="margin:0;font-size:15px;line-height:1.7">${safeMessage}</p></div><div style="padding:16px 28px;border-top:1px solid #edf1ed;color:#69776e;font-size:12px">You’re receiving this email because you have an LMUShuttles account.</div></div></div>`
+  const text = `LMUShuttles\n\n${subject}\n\n${message}\n\nYou’re receiving this email because you have an LMUShuttles account.`
   let accepted = 0
 
   for (let offset = 0; offset < recipientEmails.length; offset += 100) {

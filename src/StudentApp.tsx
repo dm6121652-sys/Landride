@@ -121,7 +121,7 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
         if (locationError) {
           setSearchHint(`Couldn't check live driver locations: ${locationError.message}`)
         } else if (!locations?.length) {
-          setSearchHint('No driver has sent a fresh location recently. Ask the driver to open Landride Driver, go offline, then go online again.')
+          setSearchHint('No driver has sent a fresh location recently. Ask the driver to open LMUShuttles Driver, go offline, then go online again.')
         } else {
           const driverIds = locations.map(location => location.driver_id)
           const { data: vehicles, error: vehicleError } = await supabase.from('vehicles')
@@ -129,7 +129,7 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
           if (vehicleError) {
             setSearchHint(`Couldn't check the live driver shuttles: ${vehicleError.message}`)
           } else if (!vehicles?.length) {
-            setSearchHint('A driver is live, but no enabled shuttle is assigned to that driver. Ask the Landride owner to check the vehicle assignment.')
+            setSearchHint('A driver is live, but no enabled shuttle is assigned to that driver. Ask the LMUShuttles owner to check the vehicle assignment.')
           } else {
             const vehicleIds = vehicles.map(vehicle => vehicle.id)
             const { data: trips, error: tripError } = await supabase.from('trips')
@@ -185,7 +185,7 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
     Overview: 'Choose your stops and find your next campus ride.',
     'My rides': 'Your upcoming requests and confirmed campus rides.',
     'Ride history': 'Your completed and cancelled rides.',
-    Wallet: 'Manage your Landride wallet and transaction history.',
+    Wallet: 'Manage your LMUShuttles wallet and transaction history.',
   }
 
   const dashboardTabs = [
@@ -199,7 +199,7 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
     <header className="dash-header"><div className="dash-header-inner"><Brand/><div className="dash-header-actions"><ThemeToggle darkMode={darkMode} onToggle={onToggleTheme}/><button className="icon-help" title="Get support" onClick={() => setNotice('Please contact your campus shuttle coordinator for pilot support.')}><CircleHelp size={18}/></button><button className="button button-outline dash-signout" onClick={signOut}><span>Sign out</span><LogOut size={15}/></button></div></div></header>
 
     <div className="dashboard-shell">
-      <aside className="dash-sidebar"><span className="dash-sidebar-label">YOUR CAMPUS</span><nav className="dash-nav" aria-label="Student dashboard">{dashboardTabs.map(({ label, icon: Icon }) => <button key={label} className={active === label ? 'dash-nav-active' : ''} aria-current={active === label ? 'page' : undefined} onClick={() => setActive(label)}><Icon size={18}/><span className="dash-nav-label">{label}</span>{label === 'My rides' && upcoming.length > 0 && <span className="dash-nav-count">{upcoming.length}</span>}</button>)}</nav><div className="dash-sidebar-note"><span>LANDRIDE</span><small>Campus journeys, together.</small></div></aside>
+      <aside className="dash-sidebar"><span className="dash-sidebar-label">YOUR CAMPUS</span><nav className="dash-nav" aria-label="Student dashboard">{dashboardTabs.map(({ label, icon: Icon }) => <button key={label} className={active === label ? 'dash-nav-active' : ''} aria-current={active === label ? 'page' : undefined} onClick={() => setActive(label)}><Icon size={18}/><span className="dash-nav-label">{label}</span>{label === 'My rides' && upcoming.length > 0 && <span className="dash-nav-count">{upcoming.length}</span>}</button>)}</nav><div className="dash-sidebar-note"><span>LMUSHUTTLES</span><small>Campus journeys, together.</small></div></aside>
     <main className="public-wrap dash-main">
       {active === 'Overview' && <section className="dash-greeting"><div><h1>Hello, {firstName}.</h1><p>{matricNumber ? `Matric no. ${matricNumber} · ` : ''}{subtitleMap[active]}</p></div><div className="dash-metrics"><div className="metric-chip"><strong>{upcoming.length}</strong><span>Upcoming rides</span></div><div className="metric-chip metric-chip-soft"><strong>{activeBooking ? bookingStatus[activeBooking.status] : 'Ready when you are'}</strong><span>Next ride</span></div></div></section>}
 
@@ -229,7 +229,7 @@ export default function StudentApp({ displayName, matricNumber, darkMode, onTogg
         <section className="dashboard-rides-panel reference-panel"><div className="panel-heading"><div><span className="section-kicker">YOUR ACTIVITY</span><h2>Upcoming rides</h2></div><button className="text-link" onClick={() => setActive('My rides')}>View all <ArrowUpRight size={15}/></button></div>{ridesError ? <div className="dashboard-error">Couldn't load rides: {ridesError}</div> : ridesLoading ? <div className="rides-empty">Loading your rides…</div> : upcoming.length ? <RideList rows={upcoming.slice(0, 3)} history={false} onCancel={cancelBooking} onRequest={openRequest}/> : <div className="rides-empty"><CalendarDays size={22}/><strong>No rides booked yet</strong><span>Your ride requests will show up here.</span></div>}</section>
       </> : active === 'Wallet' ? <><section className="wallet-page-heading"><div><span>YOUR CAMPUS ACCOUNT</span><h1>Ride wallet</h1><p>Keep track of top-ups and spending for your campus rides.</p></div></section><WalletPanel session={session} /></> : <><section className="rides-page-heading"><span className="rides-page-icon">{active === 'My rides' ? <BusFront size={20}/> : <History size={20}/>}</span><div><span className="section-kicker">{active === 'My rides' ? 'YOUR JOURNEYS' : 'THE ROAD SO FAR'}</span><h1>{active === 'My rides' ? 'Ride plans' : 'Ride history'}</h1><p>{active === 'My rides' ? 'Requests and confirmed trips, all in one place.' : 'A record of the campus rides you have completed or cancelled.'}</p></div>{active === 'My rides' && <button className="button button-primary button-small" onClick={openRequest}><Plus size={15}/> Request a ride</button>}</section><section className="dashboard-rides-panel reference-panel rides-page"><div className="panel-heading"><div><h2>{active === 'My rides' ? 'Upcoming trips' : 'Past trips'}</h2><p>{active === 'My rides' ? 'The next legs of your campus day.' : 'Completed and cancelled campus rides.'}</p></div></div>{ridesError ? <div className="dashboard-error">Couldn't load rides: {ridesError}</div> : ridesLoading ? <div className="rides-empty">Loading your rides…</div> : <RideList rows={active === 'My rides' ? upcoming : history} history={active === 'Ride history'} onCancel={cancelBooking} onRequest={openRequest}/>}</section></>}
 
-      <footer className="dash-footer"><span>Landride · Landmark University</span><span>Campus rides, thoughtfully connected</span></footer>
+      <footer className="dash-footer"><span>LMUShuttles · Landmark University</span><span>Campus rides, thoughtfully connected</span></footer>
     </main></div>
 
     {shuttleDialogOpen && (

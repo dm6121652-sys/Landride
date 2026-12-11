@@ -60,9 +60,9 @@ export default function CampusMap() {
             else {
               const pin = document.createElement('div')
               pin.className = 'live-driver-marker'
-              pin.setAttribute('aria-label', 'Live Landride shuttle')
+              pin.setAttribute('aria-label', 'Live LMUShuttles shuttle')
               pin.innerHTML = '<span>🚌</span>'
-              markers.set(driver.driver_id, new AdvancedMarkerElement({ map, position, content: pin, title: 'Landride shuttle online', anchorLeft: '-50%', anchorTop: '-100%' }))
+              markers.set(driver.driver_id, new AdvancedMarkerElement({ map, position, content: pin, title: 'LMUShuttles shuttle online', anchorLeft: '-50%', anchorTop: '-100%' }))
             }
           }
           for (const [driverId, marker] of markers) {

@@ -339,7 +339,7 @@ export default function AdminApp({ displayName, darkMode, onToggleTheme, session
 
       <main className="admin-main">
         <div className="admin-page-top">
-          <div><span className="section-kicker">LANDRIDE OPERATIONS</span><h1>{tab === 'Overview' ? 'Control room' : tab}</h1><p>Manage the campus ride service from one place.</p></div>
+          <div><span className="section-kicker">LMUSHUTTLES OPERATIONS</span><h1>{tab === 'Overview' ? 'Control room' : tab}</h1><p>Manage the campus ride service from one place.</p></div>
           <button className="button button-outline" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button>
         </div>
         {!!notice && <div className="admin-notice" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}

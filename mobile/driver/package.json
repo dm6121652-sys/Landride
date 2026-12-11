@@ -1,5 +1,5 @@
 {
-  "name": "@landride/driver-app",
+  "name": "@lmushuttles/driver-app",
   "version": "0.1.0",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",

@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Landride Driver",
-    "slug": "landride-driver",
+    "name": "LMUShuttles Driver",
+    "slug": "lmushuttles-driver",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -30,7 +30,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Landride shares your shuttle location while you are online, including with the screen locked.",
+          "locationAlwaysAndWhenInUsePermission": "LMUShuttles shares your shuttle location while you are online, including with the screen locked.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }

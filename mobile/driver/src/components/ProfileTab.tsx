@@ -126,10 +126,10 @@ export function ProfileTab({
         </View>
         <View style={styles.profileInfo}>
           <Text style={styles.driverName}>{driverFullName}</Text>
-          <Text style={styles.driverEmail}>{driverEmail || 'driver@landride.ng'}</Text>
+          <Text style={styles.driverEmail}>{driverEmail || 'driver@lmushuttles.com'}</Text>
           <View style={styles.badgesRow}>
             <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>LANDRIDE DRIVER</Text>
+              <Text style={styles.roleBadgeText}>LMUSHUTTLES DRIVER</Text>
             </View>
             <View style={[styles.statusBadge, online ? styles.statusOnline : styles.statusOffline]}>
               <Text style={[styles.statusBadgeText, online ? styles.statusOnlineText : styles.statusOfflineText]}>
@@ -180,7 +180,7 @@ export function ProfileTab({
           </View>
         ) : (
           <Text style={styles.unassignedText}>
-            No shuttle is assigned to your account yet. Contact the Landride owner to assign a vehicle.
+            No shuttle is assigned to your account yet. Contact the LMUShuttles owner to assign a vehicle.
           </Text>
         )}
       </View>
@@ -234,7 +234,7 @@ export function ProfileTab({
           style={styles.input}
         />
         <Text style={styles.accountPrivacy}>
-          Paystack verifies the account. Landride stores only Paystack’s recipient details and the last four digits, not your full account number.
+          Paystack verifies the account. LMUShuttles stores only Paystack’s recipient details and the last four digits, not your full account number.
         </Text>
         {!!payoutFeedback && (
           <Text style={payoutFeedback.isError ? styles.payoutError : styles.payoutSuccess}>

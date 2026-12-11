@@ -59,7 +59,7 @@ export default function WalletPanel({ session }: { session: Session }) {
   async function lookupRecipient() {
     const matric = recipientMatric.trim().toUpperCase()
     if (matric.length < 3) { setTransferError('Enter the student’s matric number.'); return }
-    if (!supabase) { setTransferError('Landride is not connected.'); return }
+    if (!supabase) { setTransferError('LMUShuttles is not connected.'); return }
     setLookupBusy(true); setTransferError(''); setResolvedRecipient(null)
     const { data, error } = await supabase.rpc('resolve_student_recipient', { p_matric_number: matric })
     setLookupBusy(false)
@@ -73,7 +73,7 @@ export default function WalletPanel({ session }: { session: Session }) {
     const amount = Number(transferAmount)
     if (!resolvedRecipient) { setTransferError('Find and confirm the student first.'); return }
     if (!Number.isFinite(amount) || amount < 1 || Math.round(amount * 100) !== amount * 100) { setTransferError('Enter a valid amount of at least ₦1.'); return }
-    if (!supabase) { setTransferError('Landride is not connected.'); return }
+    if (!supabase) { setTransferError('LMUShuttles is not connected.'); return }
     if (!window.confirm(`Send ${naira(amount)} to ${resolvedRecipient.display_name} (${resolvedRecipient.matric_number})? Wallet transfers cannot be undone after they complete.`)) return
     setTransferBusy(true); setTransferError('')
     const { data, error } = await supabase.rpc('transfer_wallet_by_matric', { p_recipient_matric: resolvedRecipient.matric_number, p_amount: amount })
@@ -128,7 +128,7 @@ export default function WalletPanel({ session }: { session: Session }) {
     void (async () => {
       if (!supabase) {
         setPaymentError(true)
-        setPaymentMessage('Could not verify the payment because Landride is not connected.')
+        setPaymentMessage('Could not verify the payment because LMUShuttles is not connected.')
         return
       }
 
@@ -209,7 +209,7 @@ export default function WalletPanel({ session }: { session: Session }) {
       {/* Balance hero */}
       <div className="wallet-hero">
         <div className="wallet-hero-left">
-          <span className="wallet-label">Landride Wallet</span>
+          <span className="wallet-label">LMUShuttles Wallet</span>
           <div className="wallet-balance-row">
             {loading
               ? <span className="wallet-balance-skeleton" />
@@ -234,7 +234,7 @@ export default function WalletPanel({ session }: { session: Session }) {
         {resolvedRecipient && <div className="wallet-recipient-confirm"><span className="wallet-recipient-avatar">{resolvedRecipient.display_name.trim().charAt(0).toUpperCase()}</span><div><strong>{resolvedRecipient.display_name}</strong><span>{resolvedRecipient.matric_number}</span></div><span className="recipient-confirmed-label">Student found</span></div>}
         {resolvedRecipient && <div className="wallet-transfer-form"><label className="form-label" htmlFor="transfer-amount">Amount to send</label><div className="wallet-amount-input-wrap"><span className="wallet-amount-prefix">₦</span><input id="transfer-amount" className="wallet-amount-input" type="number" min="1" step="0.01" placeholder="0.00" value={transferAmount} onChange={event => setTransferAmount(event.target.value)}/></div><button className="button button-primary wallet-fund-submit" type="button" disabled={transferBusy || !transferAmount} onClick={() => void sendToStudent()}>{transferBusy ? 'Sending…' : 'Review and send'}</button></div>}
         {transferError && <div className="dashboard-error" role="alert">{transferError}</div>}
-        <p className="wallet-transfer-footnote">Transfers move money between Landride wallets. Add funds to your wallet first if needed.</p>
+        <p className="wallet-transfer-footnote">Transfers move money between LMUShuttles wallets. Add funds to your wallet first if needed.</p>
       </section>
 
       {/* Stat chips */}

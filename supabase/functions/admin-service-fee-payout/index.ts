@@ -264,7 +264,7 @@ Deno.serve(async request => {
           source: 'balance',
           amount: amount * 100,
           recipient: recipientCode,
-          reason: accountType === 'driver' ? 'Landride driver earnings withdrawal' : 'Landride service-fee withdrawal',
+          reason: accountType === 'driver' ? 'LMUShuttles driver earnings withdrawal' : 'LMUShuttles service-fee withdrawal',
           reference,
         }),
       })

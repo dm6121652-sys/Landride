@@ -212,7 +212,7 @@ export default function AdminWithdrawals() {
         <div><span>Collected</span><strong>{naira(summary.gross_collected - summary.refunded)}</strong></div>
         <div><span>Withdrawn</span><strong>{naira(summary.withdrawn)}</strong></div>
       </div>}
-      <p className="admin-withdrawal-help"><ShieldCheck size={15}/> Fees become withdrawable after pickup, completion, or no-show so a pre-pickup cancellation can still be refunded. Account numbers are sent securely to Paystack and are not stored by Landride.</p>
+      <p className="admin-withdrawal-help"><ShieldCheck size={15}/> Fees become withdrawable after pickup, completion, or no-show so a pre-pickup cancellation can still be refunded. Account numbers are sent securely to Paystack and are not stored by LMUShuttles.</p>
       <div className="admin-form">
         <label>Amount (₦)<input type="number" min="100" step="1" value={amount} onChange={event => setAmount(event.target.value)} placeholder="100"/></label>
         <label>Bank<select value={bankCode} onChange={event => { setBankCode(event.target.value); setAccountName('') }}>

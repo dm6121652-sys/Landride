@@ -5,7 +5,7 @@ const footerColumns = [
   {
     title: 'About',
     items: [
-      { label: 'About Landride', href: '#about' },
+      { label: 'About LMUShuttles', href: '#about' },
       { label: 'How it works', href: '#how' },
       { label: 'Landmark campus', href: '#campus' },
       { label: 'Campus community', href: '#about' },
@@ -41,11 +41,11 @@ export default function TraditionalFooter() {
   const currentYear = new Date().getFullYear()
 
   return (
-    <footer className="traditional-footer" aria-label="Landride traditional footer">
+    <footer className="traditional-footer" aria-label="LMUShuttles traditional footer">
       <div className="traditional-footer-wrap">
         {/* Brand & Help Center */}
         <div className="traditional-footer-top">
-          <a href="#home" className="traditional-footer-brand-link" aria-label="Landride Home">
+          <a href="#home" className="traditional-footer-brand-link" aria-label="LMUShuttles Home">
             <Brand />
           </a>
           <a href="#faq" className="traditional-footer-help-link">
@@ -123,7 +123,7 @@ export default function TraditionalFooter() {
         {/* Bottom copyright & legal row */}
         <div className="traditional-footer-bottom">
           <p className="traditional-footer-copyright">
-            © {currentYear} Landride Technologies Inc.
+            © {currentYear} LMUShuttles Technologies Inc.
           </p>
           <div className="traditional-footer-legal">
             <a href="#privacy" className="traditional-footer-legal-link">Privacy</a>

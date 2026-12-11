@@ -79,7 +79,7 @@ export default function AdminEmailCampaign() {
 
   return <section className="admin-card admin-email-card">
     <div className="admin-card-head">
-      <div><span>LANDRIDE ANNOUNCEMENTS</span><h2>Compose an email</h2></div>
+      <div><span>LMUSHUTTLES ANNOUNCEMENTS</span><h2>Compose an email</h2></div>
     </div>
     <div className="admin-email-audience">
       <div><Users size={17}/><span>{loadingRecipients ? 'Counting recipients…' : `${(recipientCount ?? 0).toLocaleString()} user accounts with an email address`}</span></div>

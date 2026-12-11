@@ -185,7 +185,7 @@ export default function App() {
   }
 
   async function toggleOnline(value: boolean) {
-    if (value && !vehicle) { setMessage('Ask the Landride owner to assign a shuttle to your driver account first.'); setMessageIsError(true); return }
+    if (value && !vehicle) { setMessage('Ask the LMUShuttles owner to assign a shuttle to your driver account first.'); setMessageIsError(true); return }
     setBusy(true); setMessage(''); setMessageIsError(false)
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -198,7 +198,7 @@ export default function App() {
           const continueToPermission = await new Promise<boolean>(resolve => {
             Alert.alert(
               'Background location sharing',
-              'While you are online, Landride shares your live location with students so they can find your shuttle. Location sharing continues if you close the app or lock your screen, and stops when you go offline.',
+              'While you are online, LMUShuttles shares your live location with students so they can find your shuttle. Location sharing continues if you close the app or lock your screen, and stops when you go offline.',
               [
                 { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
                 { text: 'Continue', onPress: () => resolve(true) },
@@ -229,7 +229,7 @@ export default function App() {
           distanceInterval: 10,
           pausesUpdatesAutomatically: false,
           showsBackgroundLocationIndicator: true,
-          foregroundService: { notificationTitle: 'Landride is sharing your shuttle location', notificationBody: 'You are online. Tap to return to the driver app.', killServiceOnDestroy: false },
+          foregroundService: { notificationTitle: 'LMUShuttles is sharing your shuttle location', notificationBody: 'You are online. Tap to return to the driver app.', killServiceOnDestroy: false },
         })
         const { error } = await supabase.from('driver_locations').upsert({ driver_id: user.id, lat: current.coords.latitude, lng: current.coords.longitude, updated_at: new Date(current.timestamp).toISOString(), online: true })
         if (error) {
@@ -270,7 +270,7 @@ export default function App() {
   return <SafeAreaView style={styles.safe}>
     <ExpoStatusBar style="dark"/>
     <ScrollView contentContainerStyle={[styles.container, showNav && styles.containerWithNav]} keyboardShouldPersistTaps="handled">
-      <View style={styles.brandRow}><View style={styles.mark}><Image source={require('./assets/landride-route-logo.png')} style={styles.markImage} resizeMode="contain"/></View><Text style={styles.brand}>landride<Text style={styles.brandDot}>.</Text></Text><Text style={styles.driverLabel}>DRIVER</Text></View>
+      <View style={styles.brandRow}><View style={styles.mark}><Image source={require('./assets/landride-route-logo.png')} style={styles.markImage} resizeMode="contain"/></View><Text style={styles.brand}>LMUShuttles</Text><Text style={styles.driverLabel}>DRIVER</Text></View>
 
       {loadingSession ? <View style={styles.centerState}><ActivityIndicator color="#0b8a4b"/><Text style={styles.stateText}>Checking your account…</Text></View> : !userId ? <View style={styles.loginCard}>
         <View style={styles.eyebrow}><Text style={styles.eyebrowText}>LANDMARK UNIVERSITY</Text></View>
@@ -279,8 +279,8 @@ export default function App() {
         <Text style={styles.label}>PASSWORD</Text><TextInput secureTextEntry autoComplete="current-password" value={password} onChangeText={setPassword} placeholder="Your password" placeholderTextColor="#87938b" style={styles.input}/>
         {!!message && <Text style={styles.error}>{message}</Text>}
         <Pressable style={({ pressed }) => [styles.primary, pressed && styles.pressed]} onPress={signIn} disabled={busy || !email || !password}>{busy ? <ActivityIndicator color="white"/> : <Text style={styles.primaryText}>Sign in</Text>}</Pressable>
-        <Text style={styles.loginHint}>Driver accounts and shuttle assignments are managed by the Landride owner.</Text>
-      </View> : loadingDashboard ? <View style={styles.centerState}><ActivityIndicator color="#0b8a4b"/><Text style={styles.stateText}>Loading your driver dashboard…</Text></View> : !isDriver ? <View style={styles.loginCard}><Text style={styles.title}>Driver access needed</Text><Text style={styles.subtitle}>This account isn’t registered as a Landride driver.</Text><Pressable style={styles.secondaryButton} onPress={signOut}><Text style={styles.secondaryText}>Sign out</Text></Pressable></View> : activeTab === 'wallet' ? (
+        <Text style={styles.loginHint}>Driver accounts and shuttle assignments are managed by the LMUShuttles owner.</Text>
+      </View> : loadingDashboard ? <View style={styles.centerState}><ActivityIndicator color="#0b8a4b"/><Text style={styles.stateText}>Loading your driver dashboard…</Text></View> : !isDriver ? <View style={styles.loginCard}><Text style={styles.title}>Driver access needed</Text><Text style={styles.subtitle}>This account isn’t registered as an LMUShuttles driver.</Text><Pressable style={styles.secondaryButton} onPress={signOut}><Text style={styles.secondaryText}>Sign out</Text></Pressable></View> : activeTab === 'wallet' ? (
         <WalletTab
           summary={earningsSummary}
           payoutAccount={payoutAccount}
@@ -318,14 +318,14 @@ export default function App() {
         <View style={[styles.onlineCard, online && styles.onlineCardActive]}><View style={[styles.onlineIcon,{backgroundColor:online?'#e5f2e9':'#f1eeeb'}]}><View style={[styles.dot,{backgroundColor:online?'#0b8a4b':'#9b785c'}]}/></View><View style={styles.onlineCopy}><Text style={styles.onlineTitle}>{online?'You’re on the road':'You’re off duty'}</Text><Text style={styles.onlineSub}>{busy ? (online ? 'Stopping location sharing…' : 'Starting location sharing…') : online?'Your location is live and students can find your shuttle.':'Go online when you’re ready to receive ride requests.'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={online?'Go offline':'Go online'} style={({ pressed }) => [onlineButtonStyles.button, online && onlineButtonStyles.stopButton, pressed && styles.pressed, (busy || !vehicle) && onlineButtonStyles.disabled]} onPress={() => void toggleOnline(!online)} disabled={busy || !vehicle}>{busy ? <ActivityIndicator color={online?'#956a52':'#fff'}/> : <Text style={[onlineButtonStyles.text, online && onlineButtonStyles.stopText]}>{online?'Go offline':'Go online'}</Text>}</Pressable></View>
 
         {!!message && <Text style={messageIsError ? styles.error : styles.success}>{message}</Text>}
-        {!vehicle && <View style={styles.assignmentCard}><Text style={styles.assignmentTitle}>Shuttle assignment needed</Text><Text style={styles.assignmentText}>Ask the Landride owner to assign your driver account to a vehicle. You can then go online and receive rides.</Text></View>}
+        {!vehicle && <View style={styles.assignmentCard}><Text style={styles.assignmentTitle}>Shuttle assignment needed</Text><Text style={styles.assignmentText}>Ask the LMUShuttles owner to assign your driver account to a vehicle. You can then go online and receive rides.</Text></View>}
 
         <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Ride requests</Text><Text style={styles.sectionSubtitle}>{activeRides.length ? `${activeRides.length} active ${activeRides.length === 1 ? 'ride' : 'rides'}` : 'Requests assigned to your shuttle appear here.'}</Text></View><Pressable onPress={() => void loadRides()} style={styles.refreshButton} accessibilityLabel="Refresh ride requests"><Text style={styles.refreshText}>Refresh</Text></Pressable></View>
         {activeRides.length ? <View style={styles.rideList}>{activeRides.map(ride => <DriverRideCard key={ride.booking_id} ride={ride} busy={busyRideId === ride.booking_id} onUpdate={next => void updateRide(ride, next)}/>)}</View> : <View style={styles.emptyCard}><View style={styles.emptyIcon}><Image source={require('./assets/landride-emblem.png')} style={styles.emptyLogo} resizeMode="contain"/></View><Text style={styles.emptyTitle}>No ride requests yet</Text><Text style={styles.emptyText}>{online ? 'Stay online. New requests for your shuttle will show up here.' : 'Go online to receive student ride requests.'}</Text></View>}
 
         {completedRides.length > 0 && <View style={styles.historyCard}><Text style={styles.historyTitle}>Recent rides</Text>{completedRides.slice(0,3).map(ride => <View key={ride.booking_id} style={styles.historyRow}><View style={styles.historyMain}><Text style={styles.historyRoute} numberOfLines={1}>{ride.pickup_name} → {ride.dropoff_name}</Text><Text style={styles.historyMeta}>{rideTime(ride.departs_at)} · {ride.seats} {ride.seats === 1 ? 'seat' : 'seats'}</Text></View><Text style={styles.historyStatus}>{statusLabel[ride.booking_status]}</Text></View>)}</View>}
 
-        <View style={styles.tipCard}><Text style={styles.tipTitle}>Location sharing</Text><Text style={styles.tipText}>Allow background location and exclude Landride from battery optimization so your shuttle stays visible when the screen is locked.</Text><View style={styles.tipDivider}/><Text style={styles.tipFoot}>A persistent notification appears while you’re online.</Text></View>
+        <View style={styles.tipCard}><Text style={styles.tipTitle}>Location sharing</Text><Text style={styles.tipText}>Allow background location and exclude LMUShuttles from battery optimization so your shuttle stays visible when the screen is locked.</Text><View style={styles.tipDivider}/><Text style={styles.tipFoot}>A persistent notification appears while you’re online.</Text></View>
       </>}
     </ScrollView>
     {showNav && <BottomNav activeTab={activeTab} onSelect={setActiveTab} activeRideCount={activeRides.length} />}
